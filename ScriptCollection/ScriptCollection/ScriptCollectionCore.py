@@ -41,7 +41,7 @@ from .ProgramRunnerBase import ProgramRunnerBase
 from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
 
-version = "5.0.6"
+version = "5.0.7"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -360,6 +360,21 @@ class ScriptCollectionCore:
                 GeneralUtilities.assert_condition(GeneralUtilities.string_has_content(value_from_environment), f"The value of the environment-variable '{environment_variable_name}' which is required by {required_by} is unknown: it is not defined in '{configuration_file}' and it is not set in the environment. Add a line '{environment_variable_name};<kind>;<value>' to that file (allowed kinds are: {', '.join(ScriptCollectionCore.__allowed_environment_variable_kinds)}) or provide the value as an environment-variable, which is how a build-pipeline usually provides it.")
                 result[environment_variable_name] = value_from_environment
         return result
+
+    @GeneralUtilities.check_arguments
+    def get_environment_variables_from_configuration_file(self,required_by:str)->dict[str,str]:
+        """Resolves the value of every environment-variable which is defined in the machine-wide environment-variables-configuration-file
+        (see get_environment_variables_configuration_file / get_environment_variables_file_in_container). The values are resolved by
+        resolve_environment_variables, so they are identical to the ones a codeunit-build uses. If the file does not exist, nothing is
+        defined by it and the result is empty.
+        This is used to start a tool (for example the dotnet-cli) with the configured environment-variables when the caller does not know
+        which of them the tool needs, so that the tool works independent of what is set in the shell it was started from.
+        'required_by' names the thing which needs the values and is used in the error-message when a value can not be determined."""
+        configuration_file: str = self.__get_global_environment_variables_configuration_file()
+        environment_variable_names: list[str] = list(self.__read_environment_variables_configuration_file(configuration_file).keys())
+        if len(environment_variable_names) == 0:
+            return {}
+        return self.resolve_environment_variables(environment_variable_names, required_by)
 
     @GeneralUtilities.check_arguments
     def resolve_environment_variable(self,environment_variable_name:str,required_by:str)->str:
@@ -2666,14 +2681,20 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         is killed then.
         If mocking is enabled and a mock-call is defined for this program-call, the mocked result is returned and the program is not
         executed; if no matching mock-call is defined a LookupError is raised unless execute_program_really_if_no_mock_call_is_defined is set.
+        The argument of a mock-call is compared with the elements of arguments_as_array joined by a whitespace.
         If call_program_runner_directly is set, the call is passed to the program-runner directly, without mocking, logging and
         exitcode-check."""
         if self.call_program_runner_directly:
             return self.program_runner.run_program_argsasarray(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars)
+        GeneralUtilities.assert_not_null(arguments_as_array,"arguments_as_array must not be null")
+        return self.__run_program_argsasarray(program, arguments_as_array, ' '.join(arguments_as_array), working_directory, print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, arguments_for_log, throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars)
+
+    @GeneralUtilities.check_arguments
+    def __run_program_argsasarray(self, program: str, arguments_as_array: list[str], arguments_for_mock_lookup: str, working_directory: str, print_errors_as_information: bool, log_file: str, timeoutInSeconds: int, addLogOverhead: bool, title: str, log_namespace: str, arguments_for_log: list[str], throw_exception_if_exitcode_is_not_zero: bool, custom_argument: object, interactive: bool, print_live_output: bool, env_vars: dict) -> tuple[int, str, str, int]:
+        """Implements run_program_argsasarray. 'arguments_for_mock_lookup' is the argument-string which is compared with the argument of the
+        defined mock-calls, so that every public function can define the representation of the arguments which mock-calls are matched against."""
         try:
-            GeneralUtilities.assert_not_null(arguments_as_array,"arguments_as_array must not be null")
-            arguments_as_str = ' '.join(arguments_as_array)
-            mock_loader_result = self.__try_load_mock(program, arguments_as_str, working_directory)
+            mock_loader_result = self.__try_load_mock(program, arguments_for_mock_lookup, working_directory)
             if mock_loader_result[0]:
                 return mock_loader_result[1]
             
@@ -2768,9 +2789,11 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
     # Return-values program_runner: Exitcode, StdOut, StdErr, Pid
     @GeneralUtilities.check_arguments
     def run_program(self, program: str, arguments:  str = "", working_directory: str = None,  print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  str = None, throw_exception_if_exitcode_is_not_zero: bool = True, custom_argument: object = None, interactive: bool = False, print_live_output: bool = False, env_vars: dict = None) -> tuple[int, str, str, int]:
+        """Runs a program synchronously like run_program_argsasarray, the arguments are split into single arguments by GeneralUtilities.arguments_to_array.
+        The argument of a mock-call is compared with 'arguments' exactly as it was passed to this function (for example including double-quotes)."""
         if self.call_program_runner_directly:
             return self.program_runner.run_program(program, arguments, working_directory, custom_argument, interactive, env_vars)
-        return self.run_program_argsasarray(program, GeneralUtilities.arguments_to_array(arguments), working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, GeneralUtilities.arguments_to_array(arguments_for_log), throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars)
+        return self.__run_program_argsasarray(program, GeneralUtilities.arguments_to_array(arguments), GeneralUtilities.str_none_safe(arguments), working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, GeneralUtilities.arguments_to_array(arguments_for_log), throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars)
 
     @GeneralUtilities.check_arguments
     def path_is_allowed_within_base_folder(self, path: str, base_folder: str, excluded_folders: list[str]) -> bool:
@@ -2832,9 +2855,16 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
     # Return-values program_runner: Pid
     @GeneralUtilities.check_arguments
     def run_program_argsasarray_async(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None,  print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  list[str] = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> int:
+        """Starts a program asynchronously and returns its pid.
+        The argument of a mock-call is compared with the elements of arguments_as_array joined by a whitespace."""
         if self.call_program_runner_directly:
             return self.program_runner.run_program_argsasarray_async(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars)
-        mock_loader_result = self.__try_load_mock(program, ' '.join(arguments_as_array), working_directory)
+        return self.__run_program_argsasarray_async(program, arguments_as_array, ' '.join(arguments_as_array), working_directory, custom_argument, interactive, env_vars)
+
+    @GeneralUtilities.check_arguments
+    def __run_program_argsasarray_async(self, program: str, arguments_as_array: list[str], arguments_for_mock_lookup: str, working_directory: str, custom_argument: object, interactive: bool, env_vars: dict) -> int:
+        """Implements run_program_argsasarray_async. 'arguments_for_mock_lookup' is the argument-string which is compared with the argument of the defined mock-calls."""
+        mock_loader_result = self.__try_load_mock(program, arguments_for_mock_lookup, working_directory)
         if mock_loader_result[0]:
             return mock_loader_result[1]
         # The program-runner is used directly here (and not the helper which the synchronous functions use), because a program which
@@ -2846,7 +2876,7 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
     def run_program_async(self, program: str, arguments: str = "",  working_directory: str = None,print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  list[str] = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> int:
         if self.call_program_runner_directly:
             return self.program_runner.run_program_argsasarray_async(program, arguments, working_directory, custom_argument, interactive, env_vars)
-        return self.run_program_argsasarray_async(program, GeneralUtilities.arguments_to_array(arguments), working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, arguments_for_log, custom_argument, interactive, env_vars)
+        return self.__run_program_argsasarray_async(program, GeneralUtilities.arguments_to_array(arguments), GeneralUtilities.str_none_safe(arguments), working_directory, custom_argument, interactive, env_vars)
 
     @GeneralUtilities.check_arguments
     def __try_load_mock(self, program: str, arguments: str, working_directory: str) -> tuple[bool, tuple[int, str, str, int]]:

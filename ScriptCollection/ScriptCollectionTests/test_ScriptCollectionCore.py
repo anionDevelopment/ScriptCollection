@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 from typing import NoReturn
@@ -160,6 +161,37 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 #the fallback must not hide a value which is really unavailable: then the resolution still fails.
                 with self.assertRaises(ValueError):
                     sc.resolve_environment_variables(["MyVariable"], "a test")
+
+    def test_get_environment_variables_from_configuration_file_resolves_every_defined_variable(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            ScriptCollectionCoreTests.__write_environment_variables_configuration_file(os.path.join(configuration_folder, "TFCPS", "EnvironmentVariables.csv"), [
+                "Dependency_CSharp_MyFeed_URL;literal;https://example.com/nuget/index.json",
+                "Dependency_CSharp_MyFeed_Password;file;Secrets/MyFeedToken.txt",
+            ])
+            secret_file = os.path.join(configuration_folder, "TFCPS", "Secrets", "MyFeedToken.txt")
+            GeneralUtilities.ensure_directory_exists(os.path.dirname(secret_file))
+            GeneralUtilities.write_text_to_file(secret_file, "MyTokenFromTheSecretFile\n")
+            with patch.dict(os.environ, {}, clear=True):
+
+                # act
+                actual_result = sc.get_environment_variables_from_configuration_file("a test")
+
+                # assert
+                assert actual_result == {"Dependency_CSharp_MyFeed_URL": "https://example.com/nuget/index.json", "Dependency_CSharp_MyFeed_Password": "MyTokenFromTheSecretFile"}
+
+    def test_get_environment_variables_from_configuration_file_returns_empty_dictionary_when_the_file_does_not_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            with patch.dict(os.environ, {"MyVariable": "MyValue"}, clear=True):
+
+                # act
+                actual_result = sc.get_environment_variables_from_configuration_file("a test")
+
+                # assert
+                assert actual_result == {}
 
     def test_get_docker_registry_credentials_from_environment_variables_resolves_a_secret_file_relative_to_the_configuration_file(self) -> None:
         with tempfile.TemporaryDirectory() as configuration_folder:
@@ -805,6 +837,45 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         # assert
         assert result1 == (0, "out 1", "err 1", 40)
         assert result2 == (0, "out 2", "err 2", 44)
+        sc.verify_no_pending_mock_program_calls()
+
+    def test_run_program_matches_mock_against_original_argument_string(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.mock_program_calls = True
+        sc.register_mock_program_call("p", re.escape('-c "/folder/file.txt" -v'), "/tmp", 0, "out", "err", 40)
+
+        # act
+        result = sc.run_program("p", '-c "/folder/file.txt" -v', "/tmp")
+
+        # assert
+        assert result == (0, "out", "err", 40)
+        sc.verify_no_pending_mock_program_calls()
+
+    def test_run_program_async_matches_mock_against_original_argument_string(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.mock_program_calls = True
+        sc.register_mock_program_call("p", re.escape('-c "/folder/file.txt" -v'), "/tmp", 0, "out", "err", 40)
+
+        # act
+        result = sc.run_program_async("p", '-c "/folder/file.txt" -v', "/tmp")
+
+        # assert
+        assert result == (0, "out", "err", 40)
+        sc.verify_no_pending_mock_program_calls()
+
+    def test_run_program_argsasarray_matches_mock_against_joined_arguments(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.mock_program_calls = True
+        sc.register_mock_program_call("p", re.escape("-c /folder/file.txt -v"), "/tmp", 0, "out", "err", 40)
+
+        # act
+        result = sc.run_program_argsasarray("p", ["-c", "/folder/file.txt", "-v"], "/tmp")
+
+        # assert
+        assert result == (0, "out", "err", 40)
         sc.verify_no_pending_mock_program_calls()
 
     def test_simple_program_call(self) -> None:

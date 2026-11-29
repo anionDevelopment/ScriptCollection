@@ -578,6 +578,35 @@ items:
                 #the value is set in the environment of the current process so every sub-process of the build inherits it.
                 assert os.environ["MyVariableWhichHasToBeSet"] == "MyValue"
 
+    def test_update_lock_files_of_dotnet_codeunit_restores_with_the_environment_variables_of_the_configuration_file(self) -> None:
+        with tempfile.TemporaryDirectory() as codeunit_parent_folder:
+            # arrange
+            codeunit_folder = os.path.join(codeunit_parent_folder, "MyCodeUnit")
+            GeneralUtilities.ensure_directory_exists(os.path.join(codeunit_folder, "MyCodeUnit"))
+            GeneralUtilities.ensure_directory_exists(os.path.join(codeunit_folder, "MyCodeUnitTests"))
+            GeneralUtilities.ensure_file_exists(os.path.join(codeunit_folder, "MyCodeUnit.sln"))
+            sc = ScriptCollectionCore()
+            configured_environment_variables = {"Dependency_CSharp_MyFeed_URL": "https://example.com/nuget/index.json"}
+            setattr(sc, "get_environment_variables_from_configuration_file", lambda required_by: configured_environment_variables)
+            executed_calls: list[tuple[str, list[str], dict]] = []
+
+            def run_program_argsasarray(program: str, arguments_as_array: list[str], working_directory: str, **kwargs) -> tuple[int, str, str, int]:
+                executed_calls.append((program, arguments_as_array, kwargs.get("env_vars")))
+                return (0, GeneralUtilities.empty_string, GeneralUtilities.empty_string, 0)
+            setattr(sc, "run_program_argsasarray", run_program_argsasarray)
+            t = TFCPS_Tools_General(sc)
+
+            # act
+            t.update_lock_files_of_dotnet_codeunit(codeunit_folder)
+
+            # assert
+            #a NuGet.config can read the url and the credentials of a private package-source from these variables, so the restore must
+            #get them independent of whether they are set in the shell the update was started from.
+            assert len(executed_calls) == 1
+            assert executed_calls[0][0] == "dotnet"
+            assert executed_calls[0][1][0] == "restore"
+            assert executed_calls[0][2] == configured_environment_variables
+
     def test_get_declared_package_sources_returns_empty_list_when_nothing_is_declared(self) -> None:
         # arrange
         t = TFCPS_Tools_General(ScriptCollectionCore())
