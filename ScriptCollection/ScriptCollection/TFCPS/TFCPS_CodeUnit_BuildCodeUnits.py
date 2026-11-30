@@ -577,7 +577,9 @@ class TFCPS_CodeUnit_BuildCodeUnits:
         update_scriptcollection=True
         update_argument:str=""
         if update_scriptcollection:
-            update_argument="pip3 install scriptcollection --upgrade && "
+            #pip writes hints which do not let the update fail (for example dependency-conflicts of packages which are installed in the image but are not required by ScriptCollection) to stderr with the prefix "ERROR:". Everything the container writes to stderr is logged as error, so the stderr-output of pip is only forwarded to stderr if pip really failed and to stdout otherwise.
+            pip_stderr_file="/tmp/ScriptCollectionUpdate.stderr.txt"
+            update_argument=f"if pip3 install scriptcollection --upgrade 2>{pip_stderr_file}; then cat {pip_stderr_file}; else cat {pip_stderr_file} >&2; exit 1; fi && "
         executable_arguments=["bash","-c", f"{update_argument}scshowversion && "+" ".join(executable_arguments)]
 
         #the build-environment (host-hook, mounts and environment-variables) is defined by ContainerBuildEnvironment, which is also used by
