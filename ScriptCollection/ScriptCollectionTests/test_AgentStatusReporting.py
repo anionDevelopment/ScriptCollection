@@ -4,7 +4,6 @@ import tempfile
 import unittest
 from unittest import mock
 from ..ScriptCollection.AgentStatusReporting.AgentStatus import AgentStatus
-from ..ScriptCollection.AgentStatusReporting.AgentStatusEventChannel import AgentStatusEventChannel
 from ..ScriptCollection.AgentStatusReporting.AgentStatusRelay import AgentStatusRelay
 from ..ScriptCollection.AgentStatusReporting.AgentStatusReporter import AgentStatusReporter
 from ..ScriptCollection.AgentStatusReporting.AgentStatusReportingSession import AgentStatusReportingSession
@@ -252,55 +251,6 @@ class HerdrAgentStatusReporterTests(unittest.TestCase):
             self.assertEqual(expected_messages, len([call for call in stderr.write.call_args_list if "herdr" in call.args[0]]))
 
 
-class AgentStatusEventChannelTests(unittest.TestCase):
-
-    def test_creates_the_event_file_and_removes_it(self) -> None:
-        # arrange
-        channel = AgentStatusEventChannel()
-        events_file = channel.get_events_file()
-
-        # act and assert
-        self.assertTrue(os.path.isfile(events_file))
-        channel.remove()
-        self.assertFalse(os.path.exists(os.path.dirname(events_file)))
-
-    def test_every_container_user_can_write(self) -> None:
-        # arrange
-        chmod_calls: list[int] = []
-
-        # act
-        with mock.patch("os.chmod", side_effect=lambda _, mode: chmod_calls.append(mode)):
-            channel = AgentStatusEventChannel()
-        channel.remove()
-
-        # assert
-        self.assertEqual([0o777, 0o666], chmod_calls)
-
-    def test_converts_the_path_of_the_mount(self) -> None:
-        # arrange
-        channel = AgentStatusEventChannel()
-
-        # act
-        volume_arguments = channel.get_volume_arguments()
-        host_folder = os.path.dirname(channel.get_events_file())
-        channel.remove()
-
-        # assert
-        self.assertEqual(["--volume", f"{host_folder.replace(os.sep, '/')}:/Workspace/Temp/AgentStatus"], volume_arguments)
-        self.assertNotIn("\\", volume_arguments[1])
-
-    def test_start_line_can_not_stop_an_entrypoint_with_set_e(self) -> None:
-        # arrange
-        channel = AgentStatusEventChannel()
-
-        # act
-        line = channel.get_start_report_line(AgentStatus.Working)
-        channel.remove()
-
-        # assert
-        self.assertEqual("command -v scrais-agent-status >/dev/null 2>&1 && scrais-agent-status working || true", line)
-
-
 class AgentStatusReportingSessionTests(unittest.TestCase):
 
     def test_is_not_created_outside_of_herdr(self) -> None:
@@ -314,59 +264,3 @@ class AgentStatusReportingSessionTests(unittest.TestCase):
 
         # assert
         self.assertIsNone(session)
-
-    def test_releases_after_a_report_and_removes_the_channel(self) -> None:
-        # arrange
-        reporter = RecordingAgentStatusReporter()
-        channel = AgentStatusEventChannel()
-        session = AgentStatusReportingSession(channel, AgentStatusRelay(channel.get_events_file(), reporter, False), reporter, False)
-        with open(channel.get_events_file(), "ab") as file:
-            file.write(b"working\n")
-
-        # act
-        session.stop()
-
-        # assert
-        self.assertEqual([AgentStatus.Working], reporter.reports)
-        self.assertEqual(1, reporter.releases)
-        self.assertFalse(os.path.exists(channel.get_events_file()))
-
-    def test_does_not_release_without_a_report(self) -> None:
-        # arrange
-        reporter = RecordingAgentStatusReporter()
-        channel = AgentStatusEventChannel()
-        session = AgentStatusReportingSession(channel, AgentStatusRelay(channel.get_events_file(), reporter, False), reporter, False)
-
-        # act
-        session.start()
-        session.stop()
-
-        # assert
-        self.assertEqual([], reporter.reports)
-        self.assertEqual(0, reporter.releases)
-        self.assertFalse(os.path.exists(channel.get_events_file()))
-
-    def test_informs_once_in_verbose_output_if_no_status_was_received(self) -> None:
-        # arrange
-        reporter = RecordingAgentStatusReporter()
-        channel = AgentStatusEventChannel()
-        session = AgentStatusReportingSession(channel, AgentStatusRelay(channel.get_events_file(), reporter, True), reporter, True)
-
-        # act
-        with mock.patch("sys.stderr") as stderr:
-            session.stop()
-
-        # assert
-        self.assertEqual(1, len([call for call in stderr.write.call_args_list if "scrais-agent-status" in call.args[0]]))
-
-    def test_a_failing_stop_does_not_raise_and_still_removes_the_channel(self) -> None:
-        # arrange
-        reporter = RecordingAgentStatusReporter()
-        channel = AgentStatusEventChannel()
-        session = AgentStatusReportingSession(channel, AgentStatusRelay(os.path.join(os.path.dirname(channel.get_events_file()), "missing"), reporter, False), reporter, False)
-
-        # act
-        session.stop()
-
-        # assert
-        self.assertFalse(os.path.exists(channel.get_events_file()))

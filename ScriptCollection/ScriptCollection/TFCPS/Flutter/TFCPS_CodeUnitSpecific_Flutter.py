@@ -1,12 +1,12 @@
 import os
 import platform
 import posixpath
+import shlex
 import shutil
 import re
 import socket
 import uuid
 import xml.etree.ElementTree as ET
-import zipfile
 
 import yaml
 
@@ -17,6 +17,7 @@ from ...ScriptCollectionCore import ScriptCollectionCore
 from ..PubDependencies import PubDependencies
 from ..TFCPS_CodeUnitSpecific_Base import TFCPS_CodeUnitSpecific_Base,TFCPS_CodeUnitSpecific_Base_CLI
 from ..TFCPS_RemoteBuild import TFCPS_RemoteBuild, RunnerOperatingSystem
+from ..Android.TFCPS_AndroidBuildTools import TFCPS_AndroidBuildTools
 
 class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
 
@@ -152,38 +153,7 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
                 # Android-app-builds always run on an Android-task-runner (see SCTaskRunnerAndroid and the
                 # remote-build-article in the reference), analogous to how ios-builds always run on a macOS-task-runner:
                 # the Android-SDK/NDK-toolchain no longer lives in SCBuilder itself, it moved into SCTaskRunnerAndroid.
-                aab_release_folder = os.path.join(src_folder, "build/app/outputs/bundle/release")
-                self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "flutter", ["build", "appbundle"], src_folder, aab_release_folder, folders_which_are_not_transferred, {})
-                # The app-bundle which came back from the runner is published as the build-result of this codeunit,
-                # analogous to the targets above: it is the artifact of an android-build, and every codeunit has to have
-                # an artifact whose name matches "BuildResult_.+" (see TFCPS_CodeUnit_BuildCodeUnit.build_codeunit).
-                aab_folder = os.path.join(artifacts_folder, "BuildResult_AAB")
-                GeneralUtilities.ensure_folder_exists_and_is_empty(aab_folder)
-                aab_file_original = self._protected_sc.find_file_by_extension(aab_release_folder, "aab")
-                aab_file = os.path.join(aab_folder, f"{codeunit_name}.aab")
-                shutil.copyfile(aab_file_original, aab_file)
-                # An app-bundle is not installable itself - it is what is uploaded to the store - so the universal apk,
-                # which can be installed directly, is generated from it with Google's bundletool.
-                bundletool = self.tfcps_Tools_General.ensure_androidappbundletool_is_available(None, not self.use_cache())
-                # The pinned JRE from the global cache is used instead of a "java" of the machine, because a
-                # java-runtime is not part of every machine which builds a codeunit. Pinning it also keeps this step
-                # independent of which java-version a machine happens to have.
-                java_executable = self.tfcps_Tools_General.ensure_jre_is_available(not self.use_cache(), self.get_repository_folder())
-                apk_folder = os.path.join(artifacts_folder, "BuildResult_APK")
-                GeneralUtilities.ensure_directory_does_not_exist(apk_folder)
-                GeneralUtilities.ensure_directory_exists(apk_folder)
-                apks_file = os.path.join(apk_folder, f"{codeunit_name}.apks")
-                # The arguments are passed as an array and not as one string, because they contain absolute paths and a
-                # path which contains a space would otherwise be split into several arguments (see
-                # GeneralUtilities.arguments_to_array).
-                self._protected_sc.run_program_argsasarray(java_executable, ["-jar", bundletool, "build-apks", f"--bundle={aab_file}", f"--output={apks_file}", "--mode=universal"], aab_release_folder)
-                # "--mode=universal" produces exactly one apk for all architectures, which the archive contains under
-                # this name; it is renamed to the codeunit so the artifact states which codeunit it belongs to.
-                with zipfile.ZipFile(apks_file, "r") as apks_archive:
-                    apks_archive.extract("universal.apk", apk_folder)
-                GeneralUtilities.ensure_file_does_not_exist(apks_file)
-                codeunit_version: str = self.tfcps_Tools_General.get_version_of_codeunit(self.get_codeunit_file())
-                os.rename(os.path.join(apk_folder, "universal.apk"), os.path.join(apk_folder, f"{codeunit_name}_v{codeunit_version}.apk"))
+                self.__build_android(codeunit_name, src_folder, artifacts_folder, folders_which_are_not_transferred)
             else:
                 raise ValueError(f"Not supported target: {target}")
         self.__generate_bom_for_flutter_package(package_name)
@@ -201,6 +171,109 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
             GeneralUtilities.copy_content_of_folder(source_code_folder, build_result_source_code_folder)
         if add_readme_of_codeunit_to_package or add_license_of_repository_to_package or add_changelog_of_repository_to_package:
             self.__add_package_registry_files_to_artifacts(artifacts_folder, package_name, add_readme_of_codeunit_to_package, add_license_of_repository_to_package, add_changelog_of_repository_to_package, branch_of_published_state)
+
+    @GeneralUtilities.check_arguments
+    def __build_android(self, codeunit_name: str, src_folder: str, artifacts_folder: str, folders_which_are_not_transferred: list[str]) -> None:
+        """Builds the android-target: the app-bundle (which is what is uploaded to a store like Google Play) into the
+        artifact "BuildResult_AAB" and the universal apk (which can be installed directly) into the artifact
+        "BuildResult_APK". Both are built by flutter itself ("flutter build appbundle" respectively "flutter build apk")
+        in one job on the android-task-runner.
+        The apk is built by "flutter build apk" and is not derived from the app-bundle, because "flutter build apk" is
+        what a store builds which builds the app from its sourcecode (for example F-Droid). Only an apk which is built the
+        same way can be identical to the build of such a store, which is what allows the store to publish the apk signed
+        by the developer (reproducible build).
+        Requirements for the android-project of the app ("android" inside the flutter-package):
+        - It states the java-version of the build in "android/gradle/gradle-daemon-jvm.properties" (for example
+          "toolchainVersion=21", see TFCPS_AndroidBuildTools). There is no default.
+        - The release-build-type of "android/app/build.gradle" (or "build.gradle.kts") is signed with the upload-key if
+          the environment-variables "SC_ANDROID_SIGNING_STORE_FILE", "SC_ANDROID_SIGNING_STORE_PASSWORD",
+          "SC_ANDROID_SIGNING_KEY_ALIAS" and "SC_ANDROID_SIGNING_KEY_PASSWORD" are set, exactly like it is described for a
+          native android-app in the docstring of TFCPS_CodeUnitSpecific_Android_Functions.
+        - The "pubspec.yaml" of the package states the exact flutter-version the app is built with (see
+          get_flutter_version_of_package). The build fails before it starts if the runner has another flutter-version.
+        A productive build (target-environment-type "Productive") is signed with the upload-key, which is taken from the
+        environment-variables "Android_Signing_Keystore" (the base64-encoding of the keystore-file),
+        "Android_Signing_StorePassword", "Android_Signing_KeyAlias" and "Android_Signing_KeyPassword" (see
+        TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner); afterwards it is verified that the
+        app-bundle is signed, but not with the debug-key. The apk of a productive build is additionally signed again with
+        the app-signing-key of the app if the environment-variables "Android_AppSigning_<codeunit-name>_*" are set (see
+        TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing); otherwise it stays signed with the
+        upload-key. Every other build is signed the way the release-build-type is signed without these variables."""
+        android_project_folder = os.path.join(src_folder, "android")
+        environment_variables = TFCPS_AndroidBuildTools.get_environment_variables_for_runner(android_project_folder)
+        flutter_version = TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_of_package(src_folder)
+        # "--release" is stated explicitly although it is the default of both commands, so the commands are exactly the
+        # ones a store which builds the app has to run as well.
+        build_command = TFCPS_CodeUnitSpecific_Flutter_Functions.get_command_which_checks_flutter_version(flutter_version) + " && " + shlex.join(["flutter", "build", "appbundle", "--release"]) + " && " + shlex.join(["flutter", "build", "apk", "--release"])
+        is_signed_with_upload_key = self.get_target_environment_type() == "Productive"
+        if is_signed_with_upload_key:
+            self._protected_sc.log.log("Build the android-release-build signed with the upload-key...")
+            environment_variables.update(TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner(dict(os.environ)))
+            build_command, app_signing_environment_variables = TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing(build_command, "build/app/outputs/flutter-apk", codeunit_name, self._protected_sc)
+            environment_variables.update(app_signing_environment_variables)
+            script = TFCPS_AndroidBuildTools.get_script_which_signs_with_upload_key(build_command)
+        else:
+            script = "set -e; " + build_command
+        # The folder contains both results ("bundle/release" and "flutter-apk"), so one job transfers both back. It is
+        # removed before, so a result of an earlier build can not be taken for one of this build.
+        outputs_folder = os.path.join(src_folder, "build", "app", "outputs")
+        GeneralUtilities.ensure_directory_does_not_exist(outputs_folder)
+        self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", ["-c", script], src_folder, outputs_folder, folders_which_are_not_transferred, environment_variables)
+
+        aab_file_original = self._protected_sc.find_file_by_extension(os.path.join(outputs_folder, "bundle", "release"), "aab")
+        if is_signed_with_upload_key:
+            TFCPS_AndroidBuildTools.assert_is_signed_with_upload_key(aab_file_original, os.path.join(android_project_folder, "app"))
+        # The results are published as the build-results of this codeunit, analogous to the other targets: every codeunit
+        # has to have an artifact whose name matches "BuildResult_.+" (see TFCPS_CodeUnit_BuildCodeUnit.build_codeunit).
+        aab_folder = os.path.join(artifacts_folder, "BuildResult_AAB")
+        GeneralUtilities.ensure_folder_exists_and_is_empty(aab_folder)
+        shutil.copyfile(aab_file_original, os.path.join(aab_folder, f"{codeunit_name}.aab"))
+
+        apk_file_original = self._protected_sc.find_file_by_extension(os.path.join(outputs_folder, "flutter-apk"), "apk")
+        apk_folder = os.path.join(artifacts_folder, "BuildResult_APK")
+        GeneralUtilities.ensure_folder_exists_and_is_empty(apk_folder)
+        codeunit_version: str = self.tfcps_Tools_General.get_version_of_codeunit(self.get_codeunit_file())
+        shutil.copyfile(apk_file_original, os.path.join(apk_folder, f"{codeunit_name}_v{codeunit_version}.apk"))
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_flutter_version_of_package(package_folder: str) -> str:
+        """Returns the exact flutter-version (for example "3.47.4") which the "pubspec.yaml" of the given package states as
+        "environment: flutter: <version>". The flutter-version decides about the result of the build (flutter brings the
+        dart-compiler, the flutter-engine and the flutter-gradle-plugin), so a build is only reproducible by a store which
+        builds the app from its sourcecode (for example F-Droid) if it uses exactly the same flutter-version. Therefore the
+        app has to state it exactly, a range like ">=3.0.0" is not allowed. There is deliberately no default.
+        The "pubspec.yaml" is the place where flutter itself checks the flutter-version ("flutter pub get" fails with
+        another flutter-version), so the build of a store which builds the app is checked by flutter itself as well."""
+        pubspec_file = os.path.join(package_folder, "pubspec.yaml")
+        GeneralUtilities.assert_file_exists(pubspec_file)
+        return TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_from_pubspec_content(GeneralUtilities.read_text_from_file(pubspec_file), pubspec_file)
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_flutter_version_from_pubspec_content(content: str, pubspec_file: str) -> str:
+        """Returns the exact flutter-version which the given content of a "pubspec.yaml" states (see
+        get_flutter_version_of_package). 'pubspec_file' is only used to name the file in an error-message."""
+        pubspec = yaml.safe_load(content)
+        environment = pubspec.get("environment") if isinstance(pubspec, dict) else None
+        flutter_version = environment.get("flutter") if isinstance(environment, dict) else None
+        GeneralUtilities.assert_condition(flutter_version is not None, f'"{pubspec_file}" does not state the flutter-version the app is built with. Add "flutter: <version>" (the exact version, for example "3.47.4") to its "environment"-section. There is no default, because the flutter-version is part of what makes the build of the app reproducible.')
+        flutter_version = str(flutter_version).strip()
+        GeneralUtilities.assert_condition(re.fullmatch(r"\d+\.\d+\.\d+", flutter_version) is not None, f'"{pubspec_file}" states the flutter-version "{flutter_version}" in its "environment"-section, but it has to be an exact version in the format "<major>.<minor>.<patch>" (for example "3.47.4"), not a range.')
+        return flutter_version
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_command_which_checks_flutter_version(expected_flutter_version: str) -> str:
+        """Returns the bash-command which fails if the flutter-version of the machine it runs on (the runner) is not exactly
+        the given one. It runs before the build, so an app is never built with another flutter-version than the one it
+        states. "flutter --version --machine" prints the version as json; text which flutter may print in front of it (for
+        example while it updates its cache) is skipped."""
+        GeneralUtilities.assert_condition(re.fullmatch(r"\d+\.\d+\.\d+", expected_flutter_version) is not None, f'"{expected_flutter_version}" is not an exact flutter-version in the format "<major>.<minor>.<patch>".')
+        read_framework_version = 'import json,sys; output=sys.stdin.read(); print(json.loads(output[output.index("{"):])["frameworkVersion"])'
+        return "(set -e; " \
+            + f"flutter_version=\"$(flutter --version --machine | python3 -c {shlex.quote(read_framework_version)})\"; " \
+            + f'if [ "$flutter_version" != {shlex.quote(expected_flutter_version)} ]; then echo "The app states the flutter-version {expected_flutter_version} in its pubspec.yaml, but the runner has the flutter-version $flutter_version." >&2; exit 1; fi)'
 
     @GeneralUtilities.check_arguments
     def __local_windows_build_prerequisites_are_available(self) -> bool:
@@ -517,8 +590,32 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
         version = current_codeunit_version if current_codeunit_version is not None else self.tfcps_Tools_General.get_version_of_project(repository_folder)
         pubspec_file = os.path.join(package_folder, "pubspec.yaml")
         content = GeneralUtilities.read_text_from_file(pubspec_file)
-        content = re.sub(r"(?m)^version:.*$", f"version: {version}", content, count=1)
+        has_android_project = os.path.isdir(os.path.join(package_folder, "android"))
+        content = TFCPS_CodeUnitSpecific_Flutter_Functions.set_version_in_pubspec_content(content, version, has_android_project)
         GeneralUtilities.write_text_to_file(pubspec_file, content)
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_version_of_package(version: str, has_android_project: bool) -> str:
+        """Returns the version which the "pubspec.yaml" of a package with the given codeunit-version states.
+        For a package which contains an android-project ("android"-folder) it is the complete version "<version>+<build-
+        number>" (for example "1.2.3+1002003"): flutter uses the build-number as the versionCode of the android-app, and
+        without a build-number every version of the app would get the versionCode 1, so android would not install an update
+        and a store would not accept a second version. The build-number is the versionCode a native android-app gets for the
+        same version (see TFCPS_AndroidBuildTools.get_version_code). It is stated in the "pubspec.yaml" itself (and not
+        passed to "flutter build" as argument), because a store which builds the app from its sourcecode (for example
+        F-Droid) reads it from there, which keeps the build reproducible.
+        Every other package (for example a library) states only the version: a build-number is not needed there."""
+        if has_android_project:
+            return f"{version}+{TFCPS_AndroidBuildTools.get_version_code(version)}"
+        return version
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def set_version_in_pubspec_content(content: str, version: str, has_android_project: bool) -> str:
+        """Sets the version (see get_version_of_package) in the given content of a "pubspec.yaml". The line-break of the
+        version-line is kept, so a "pubspec.yaml" with CRLF-line-breaks does not get a line with a different one."""
+        return re.sub(r"(?m)^version:[^\r\n]*", f"version: {TFCPS_CodeUnitSpecific_Flutter_Functions.get_version_of_package(version, has_android_project)}", content, count=1)
 
     @staticmethod
     def __rewrite_vendored_pubspec_path_dependencies(codeunit_folder: str) -> None:

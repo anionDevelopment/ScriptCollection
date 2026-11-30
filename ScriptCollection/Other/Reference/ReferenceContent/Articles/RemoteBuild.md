@@ -6,7 +6,7 @@ Some build-steps can only be produced on a specific operating-system, or require
 
 - Flutter `windows`-builds must be built on Windows.
 - Flutter `macos`-desktop-builds and `ios`-builds must be built on macOS.
-- Flutter `appbundle`-builds (Android) require the Android-SDK/NDK, which lives only in the dedicated
+- Flutter `android`-builds (`appbundle` and `apk`) require the Android-SDK/NDK, which lives only in the dedicated
   `SCTaskRunnerAndroid`-image, not in SCBuilder itself.
 - All gradle-tasks of a native android-codeunit (`TFCPS_CodeUnitSpecific_Android`: build, linting, testcases) require the
   Android-SDK as well and run on the same runner.
@@ -62,7 +62,7 @@ Such a secret is given to the job as an **environment-variable**: `run_program_o
 
 ### Signing of android-apps
 
-`TFCPS_CodeUnitSpecific_Android` uses this to sign the release-build of a **productive build** (target-environment-type `Productive`) with the upload-key, so that the app-bundle in the artifact `BuildResult_AAB` can be uploaded to Google Play:
+`TFCPS_CodeUnitSpecific_Android` and the `android`-target of `TFCPS_CodeUnitSpecific_Flutter` use this to sign the release-build of a **productive build** (target-environment-type `Productive`) with the upload-key, so that the app-bundle in the artifact `BuildResult_AAB` can be uploaded to Google Play and the apk in the artifact `BuildResult_APK` is signed by the developer (see "Reproducible android-builds"):
 
 | Environment-variable on the machine which builds (for example the build-pipeline) | Content                                                        | Environment-variable for gradle on the runner              |
 | --------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
@@ -73,12 +73,69 @@ Such a secret is given to the job as an **environment-variable**: `run_program_o
 
 - For a productive build all four are required; the build fails if one is missing.
 - On the runner the keystore is written into a temporary file outside of the workspace of the job, which is removed when gradle ends.
-- The `signingConfig` of the release-build-type in the `build.gradle` of the codeunit reads the `SC_ANDROID_SIGNING_*`-variables (see the docstring of `TFCPS_CodeUnitSpecific_Android_Functions`).
+- The `signingConfig` of the release-build-type in the `build.gradle` of the codeunit (for a flutter-codeunit: in `android/app/build.gradle` respectively `build.gradle.kts` of its package) reads the `SC_ANDROID_SIGNING_*`-variables (see the docstring of `TFCPS_CodeUnitSpecific_Android_Functions`).
 - After the build it is verified that the app-bundle is signed and that it is not signed with the debug-key.
 - Every other build (for example `QualityCheck` on a developer-machine) is signed with the debug-key of the runner, so the app can be built and installed for testing without the upload-key.
 - A containerized build (`scbuildcodeunits -c`) gives only the declared environment-variables to the build-container. A machine which does containerized productive builds therefore declares the four `Android_Signing_*`-variables in `<configuration-folder>/TFCPS/AdditionalRequiredEnvironmentVariables.txt` (and not the repository in its `ProductInformation.xml`, because then every build - also the one of a developer - would require them).
 
 The runner has to run a version of ScriptCollection which supports environment-variables of a job (4.4.73 or newer).
+
+#### Signing of the apk with the app-signing-key
+
+The app-bundle is what is uploaded to Google Play, so it is signed with the upload-key.
+The apk is what the users install - directly or via a store which publishes the apk of the developer (see "Reproducible android-builds") - so it has to be signed with the **app-signing-key**: the key which decides about the identity of the app on the devices of the users.
+With Play App Signing that is the key Google Play signs the app with; if the own app-signing-key was uploaded to Google Play and the apk is signed with the same key, the app can be updated from both sources without reinstalling it.
+
+In a productive build the apk is therefore signed again with the app-signing-key of the codeunit after the build, if it is given by these environment-variables (`<codeunit>` is the name of the codeunit, because every app has its own app-signing-key):
+
+| Environment-variable on the machine which builds (for example the build-pipeline) | Content                                                        |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `Android_AppSigning_<codeunit>_Keystore`                                          | base64-encoding of the keystore-file (line-breaks are ignored) |
+| `Android_AppSigning_<codeunit>_StorePassword`                                     | password of the keystore                                       |
+| `Android_AppSigning_<codeunit>_KeyAlias`                                          | alias of the app-signing-key                                   |
+| `Android_AppSigning_<codeunit>_KeyPassword`                                       | password of the app-signing-key                                |
+
+- They are optional and therefore not declared as required environment-variables (which would make every build of the product require them), but they are resolved from the same sources by `ScriptCollectionCore.resolve_optional_environment_variables`: from the machine-wide environment-variables-configuration-file (`<configuration-folder>/TFCPS/EnvironmentVariables.csv`) if it defines them, otherwise from the environment (which is how a build-pipeline provides them).
+- If none of them is defined, the apk stays signed with the upload-key, which is logged. If only some of them are defined, the build fails, because that is a mistake in the configuration.
+- The apk is signed by `apksigner` of the newest android-build-tools of the runner, in the same job as the build. `apksigner` replaces the signature of the upload-key and is called with `--alignment-preserved`, so the content of the apk stays exactly as the android-gradle-plugin built it (otherwise a reproducible build would no longer be possible). Afterwards the signature is verified by `apksigner verify`.
+- On the runner the keystore is written into a temporary file outside of the workspace of the job, which is removed when the signing ends; the passwords are given to `apksigner` as environment-variables and not as part of the command-line.
+- A containerized build (`scbuildcodeunits -c`) gets the `TFCPS`-folder of the configuration-folder mounted, so a value which `EnvironmentVariables.csv` defines as `literal` or as `file` with a relative path (a file next to it) is available there as well. A value which is only set in the environment of the host is not forwarded into the build-container, because only required environment-variables are forwarded.
+- `TFCPS_AndroidApkSignature.assert_is_signed_with_certificate` verifies that an apk is signed with exactly the certificate of a given SHA-256-fingerprint (the format of `AllowedAPKSigningKeys` of F-Droid). It is not used by the build yet.
+
+## Java-version of android-builds
+
+Every build-step of an android-app on the android-runner (all gradle-tasks of a `TFCPS_CodeUnitSpecific_Android`-codeunit, the `android`-target of a `TFCPS_CodeUnitSpecific_Flutter`-codeunit) runs with the java-version the gradle-project of the app states.
+It is stated in the file `gradle/gradle-daemon-jvm.properties` of the gradle-project - for a native android-codeunit `<codeunit>/<codeunit>/gradle/gradle-daemon-jvm.properties`, for a flutter-codeunit `android/gradle/gradle-daemon-jvm.properties` inside its package:
+
+```properties
+toolchainVersion=21
+```
+
+- Supported are the java-major-versions `17`, `21` and `25`, which are the JDKs the `SCTaskRunnerAndroid`-image provides in `/usr/local/java/<major>`.
+- The statement is **required**. There is no default, because the java-version is part of what decides about the result of the build (see "Reproducible android-builds"). A build of an app which does not state it, which states it more than once or which states an unsupported version fails before anything is sent to a runner.
+- The job gets `JAVA_HOME=/usr/local/java/<major>` as environment-variable (see "Secrets for a build-step"), so gradle and flutter use that JDK, and the runner lets `java` in `PATH` follow `JAVA_HOME`.
+- `gradle/gradle-daemon-jvm.properties` is the file in which gradle itself (version 8.8 or newer) states the java-version of the gradle-daemon (it can be generated by `gradlew updateDaemonJvm --jvm-version=21`). Gradle, ScriptCollection and a store which builds the app from its sourcecode therefore all read the same statement.
+
+## Reproducible android-builds
+
+A store which builds an app from its sourcecode itself - for example F-Droid - can publish the apk signed by the developer instead of one signed by the store, if its own build of a version is identical to the apk of the developer apart from the signature ("reproducible build").
+The android-builds of ScriptCollection are made for that:
+
+- The apk in the artifact `BuildResult_APK` is built the way such a store builds it: by `gradlew assembleRelease` for a native android-codeunit and by `flutter build apk --release` (universal apk, not split per ABI) for a flutter-codeunit. It is not derived from the app-bundle.
+- The java-version is stated by the app (see "Java-version of android-builds"), the gradle-version by its gradle-wrapper and the versions of the plugins and dependencies by its build-files.
+- The versionCode is derived from the version of the codeunit and written into the repository by the common tasks (`<major>*1000000+<minor>*1000+<patch>`, for example `1.3.0` results in `1003000`): into the `build.gradle` of a native android-codeunit and as build-number into the `pubspec.yaml` of a flutter-package which contains an android-project (`version: 1.3.0+1003000`). A store which builds the app from its sourcecode therefore gets the same versionCode from the tagged commit.
+- A flutter-app states the exact flutter-version it is built with in the `environment`-section of the `pubspec.yaml` of its package (`flutter: "3.47.4"`, not a range). This is **required**, there is no default. The android-build fails before it starts if the runner has another flutter-version, and flutter itself checks the statement as well (`flutter pub get` fails with another flutter-version), also in the build of a store.
+- A productive build signs the apk with the app-signing-key of the developer, if it is given (see "Signing of the apk with the app-signing-key"). Use a key which never changes for that: a store which publishes the apk of the developer accepts only updates signed with the same key.
+
+What the app and the recipe of the store additionally have to fulfill (not verified by ScriptCollection):
+
+- The recipe of the store has to use the same versions: the same java-major-version (for example by installing the JDK of the version from `gradle/gradle-daemon-jvm.properties`), for a flutter-app the flutter-version of its `pubspec.yaml`, and the same android-build-tools and android-NDK.
+- The universal apk of a flutter-app requires a recipe which builds a universal apk as well (see the finding `OTH-6`).
+  The JDK of `SCTaskRunnerAndroid` is an Eclipse-Temurin-build while the build-server of F-Droid uses the openjdk of Debian; whether they produce identical class-files is assumed for the same major-version, but not guaranteed.
+- The app must not put anything into its build which differs from build to build: no build-timestamp, no git-commit-id which is not part of the version, no absolute path of the build-machine.
+  Native code (NDK/CMake) is especially sensitive to the latter, because the runner builds every job in a different workspace-folder.
+- The app should disable the dependency-metadata which the android-gradle-plugin otherwise puts into an apk and an app-bundle (`android { dependenciesInfo { includeInApk = false; includeInBundle = false } }`): it is encrypted for Google and is rejected by F-Droid.
+- Whether two builds are identical can be checked with `apksigcopier compare` (compares two apks ignoring their signatures) or `diffoscope`.
 
 ## Which error reaches the client
 
@@ -114,7 +171,7 @@ This has to stay above the read-timeout of a reverse-proxy in front of a runner,
 
 ## Why only the result-folder comes back
 
-A build-step produces its result in a folder which the code that delegates it already knows - a flutter-windows-build in `build/windows/x64/runner/Release`, an android-appbundle-build in `build/app/outputs/bundle/release`, and so on; that is the folder the artifacts are copied from afterwards.
+A build-step produces its result in a folder which the code that delegates it already knows - a flutter-windows-build in `build/windows/x64/runner/Release`, a flutter-android-build in `build/app/outputs` (which contains the app-bundle and the apk), and so on; that is the folder the artifacts are copied from afterwards.
 Everything else which changed in the workspace of the runner is not a result:
 
 - **State of that machine**: `local.properties` pointing at the SDK-path of the runner, `.dart_tool`-files containing its
@@ -124,13 +181,13 @@ Everything else which changed in the workspace of the runner is not a result:
 The earlier behavior (replacing the whole codeunit-folder with the one of the runner) additionally **deleted** the local codeunit-folder first.
 That destroys everything of that codeunit which is not part of the answer of the runner, including files which are not in git and can therefore not be restored, and on Windows it can not even complete: the build-script of the codeunit runs in a folder below the codeunit, a folder a process runs in can not be removed there, so the deletion fails in the middle and leaves the codeunit incomplete.
 
-## Why windows-, macos-, ios- and appbundle-builds use a runner
+## Why windows-, macos-, ios- and android-builds use a runner
 
-The flutter-codeunit delegates `windows`-, `macos`-, `ios`- and `appbundle`-builds to a runner - even a windows-build started on a Windows-developer-client is delegated to the Windows-runner if a runner is configured.
+The flutter-codeunit delegates `windows`-, `macos`-, `ios`- and `android`-builds to a runner - even a windows-build started on a Windows-developer-client is delegated to the Windows-runner if a runner is configured.
 The reason is **uniform builds**:
 every build of a given target is produced in the same, defined environment, independent of which developer-machine or pipeline triggered it.
 This avoids subtle differences between locally-built and pipeline-built artifacts.
-For `appbundle` there is the additional reason that the Android-SDK/NDK is not installed anywhere except on the Android-runner.
+For `android` there is the additional reason that the Android-SDK/NDK is not installed anywhere except on the Android-runner.
 
 The one exception is the `windows`-target: if no runner is configured at all, the process itself runs on Windows (a build in a container never does) and the local prerequisites are available (`flutter` and a Visual-Studio-installation with the C++-toolchain, detected via `vswhere`), the windows-target is built locally instead, with a warning that this build is not produced in the uniform environment of a runner.
 Otherwise a windows-build without a configured runner fails like the other targets.

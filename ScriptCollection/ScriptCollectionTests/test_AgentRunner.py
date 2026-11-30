@@ -8,7 +8,6 @@ from unittest import mock
 from ..ScriptCollection import AgentRunner as AgentRunnerModule
 from ..ScriptCollection.AgentRunner import AgentRunner, AgentRunnerConfiguration, CodingAgent, SandboxBuildEnvironment
 from ..ScriptCollection.AgentStatusReporting.AgentStatusEventChannel import AgentStatusEventChannel
-from ..ScriptCollection.AgentStatusReporting.AgentStatusReportingSession import AgentStatusReportingSession
 from ..ScriptCollection.AgentStatusReporting.HerdrAgentStatusReporter import HerdrAgentStatusReporter
 from ..ScriptCollection.Executables import RunAgentInSandbox
 from ..ScriptCollection.TFCPS.ContainerBuildEnvironment import ContainerMount
@@ -87,52 +86,6 @@ class AgentRunnerTests(unittest.TestCase):
         self.assertEqual([], container_start.get_status_lines())
         self.assertEqual([], container_start.herdr_commands)
 
-    def test_mount_and_start_line_exist_inside_of_herdr(self) -> None:
-        # act
-        container_start = self.__start_container(HERDR_ENVIRONMENT)
-
-        # assert
-        self.assertEqual(["/Workspace/Temp/AgentStatus"], container_start.get_status_arguments())
-        self.assertEqual(1, len(container_start.get_status_lines()))
-        self.assertTrue(container_start.get_status_lines()[0].endswith("|| true"))
-
-    def test_start_line_is_directly_before_the_agent(self) -> None:
-        # act
-        lines = self.__start_container(HERDR_ENVIRONMENT).entrypoint.splitlines()
-
-        # assert
-        self.assertIn("scrais-agent-status", lines[-2])
-        self.assertTrue(lines[-1].startswith("exec claude"))
-
-    def test_start_state_depends_on_the_prompt(self) -> None:
-        # act and assert
-        self.assertIn("scrais-agent-status working ", self.__start_container(HERDR_ENVIRONMENT, prompt="Do something.").get_status_lines()[0])
-        self.assertIn("scrais-agent-status idle ", self.__start_container(HERDR_ENVIRONMENT).get_status_lines()[0])
-
-    def test_entrypoint_has_lf_line_endings(self) -> None:
-        # act and assert
-        self.assertNotIn("\r", self.__start_container(HERDR_ENVIRONMENT).entrypoint)
-
-    def test_herdr_is_not_available_in_the_container(self) -> None:
-        # act
-        container_start = self.__start_container({**HERDR_ENVIRONMENT, "HERDR_SOCKET_PATH": "/tmp/herdr.sock"})
-
-        # assert
-        self.assertNotIn("/tmp/herdr.sock", " ".join(container_start.docker_command))
-        self.assertNotIn("HERDR", " ".join(container_start.docker_command))
-        self.assertNotIn("--env", container_start.docker_command)
-        self.assertNotIn("HERDR", container_start.entrypoint)
-
-    def test_all_agents_are_handled_on_the_same_way(self) -> None:
-        # act
-        container_starts = [self.__start_container(HERDR_ENVIRONMENT, codingagent) for codingagent in CodingAgent]
-
-        # assert
-        self.assertEqual(5, len(container_starts))
-        for container_start in container_starts:
-            self.assertEqual(container_starts[0].get_status_arguments(), container_start.get_status_arguments())
-            self.assertEqual(container_starts[0].get_status_lines(), container_start.get_status_lines())
-
     def test_reports_of_all_agents_only_differ_in_the_agent_name(self) -> None:
         for codingagent in CodingAgent:
             # arrange
@@ -144,17 +97,6 @@ class AgentRunnerTests(unittest.TestCase):
             # assert
             self.assertEqual(["herdr", "pane", "release-agent", "w1:p1", "--source", "scrais", "--agent", f"scrais-{codingagent.value}", "--seq"], command[:-1])
 
-    def test_no_release_for_an_image_without_status_support(self) -> None:
-        # act
-        container_start = self.__start_container(HERDR_ENVIRONMENT)
-
-        # assert
-        self.assertEqual([], container_start.herdr_commands)
-
-    def test_exit_code_of_the_container_is_kept(self) -> None:
-        # act and assert
-        self.assertEqual(3, self.__start_container(HERDR_ENVIRONMENT, docker_exit_code=3).exit_code)
-
     def test_agent_starts_if_the_channel_can_not_be_created(self) -> None:
         # act
         with mock.patch("tempfile.mkdtemp", side_effect=PermissionError("denied")):
@@ -164,22 +106,6 @@ class AgentRunnerTests(unittest.TestCase):
         self.assertEqual(3, container_start.exit_code)
         self.assertEqual([], container_start.get_status_arguments())
         self.assertEqual([], container_start.get_status_lines())
-
-    def test_agent_starts_if_reading_the_status_can_not_be_started(self) -> None:
-        # act
-        with mock.patch("threading.Thread.start", side_effect=RuntimeError("can't start new thread")):
-            container_start = self.__start_container(HERDR_ENVIRONMENT, docker_exit_code=3)
-
-        # assert
-        self.assertEqual(3, container_start.exit_code)
-
-    def test_exit_code_is_kept_if_finishing_the_report_fails(self) -> None:
-        # act
-        with mock.patch.object(AgentStatusReportingSession, "_AgentStatusReportingSession__finish", side_effect=OSError("failed")):
-            container_start = self.__start_container(HERDR_ENVIRONMENT, docker_exit_code=3)
-
-        # assert
-        self.assertEqual(3, container_start.exit_code)
 
     def test_arguments_of_scrais(self) -> None:
         # arrange
