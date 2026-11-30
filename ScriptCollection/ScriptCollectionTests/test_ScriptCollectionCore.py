@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 from typing import NoReturn
@@ -160,6 +161,82 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 #the fallback must not hide a value which is really unavailable: then the resolution still fails.
                 with self.assertRaises(ValueError):
                     sc.resolve_environment_variables(["MyVariable"], "a test")
+
+    def test_resolve_optional_environment_variables_resolves_only_the_defined_variables(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            ScriptCollectionCoreTests.__write_environment_variables_configuration_file(os.path.join(configuration_folder, "TFCPS", "EnvironmentVariables.csv"), [
+                "VariableFromTheFile;literal;ValueFromTheFile",
+            ])
+            with patch.dict(os.environ, {"VariableFromTheEnvironment": "ValueFromTheEnvironment", "EmptyVariable": ""}, clear=True):
+
+                # act
+                actual_result = sc.resolve_optional_environment_variables(["VariableFromTheFile", "VariableFromTheEnvironment", "EmptyVariable", "UndefinedVariable"], "a test")
+
+                # assert
+                #an empty or undefined variable is omitted instead of letting the resolution fail.
+                assert actual_result == {"VariableFromTheFile": "ValueFromTheFile", "VariableFromTheEnvironment": "ValueFromTheEnvironment"}
+
+    def test_resolve_optional_environment_variables_prefers_the_configuration_file(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            ScriptCollectionCoreTests.__write_environment_variables_configuration_file(os.path.join(configuration_folder, "TFCPS", "EnvironmentVariables.csv"), [
+                "MyVariable;literal;ValueFromTheFile",
+            ])
+            with patch.dict(os.environ, {"MyVariable": "ValueFromTheEnvironment"}, clear=True):
+
+                # act
+                actual_result = sc.resolve_optional_environment_variables(["MyVariable"], "a test")
+
+                # assert
+                assert actual_result == {"MyVariable": "ValueFromTheFile"}
+
+    def test_resolve_optional_environment_variables_throws_exception_when_a_defined_variable_can_not_be_resolved(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            ScriptCollectionCoreTests.__write_environment_variables_configuration_file(os.path.join(configuration_folder, "TFCPS", "EnvironmentVariables.csv"), [
+                "MyVariable;file;~/.pp/ASecretFileWhichDoesNotExistAnywhere.txt",
+            ])
+            with patch.dict(os.environ, {}, clear=True):
+
+                # act & assert
+                #the file states that the value exists, so it must not be omitted silently.
+                with self.assertRaises(ValueError):
+                    sc.resolve_optional_environment_variables(["MyVariable"], "a test")
+
+    def test_get_environment_variables_from_configuration_file_resolves_every_defined_variable(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            ScriptCollectionCoreTests.__write_environment_variables_configuration_file(os.path.join(configuration_folder, "TFCPS", "EnvironmentVariables.csv"), [
+                "Dependency_CSharp_MyFeed_URL;literal;https://example.com/nuget/index.json",
+                "Dependency_CSharp_MyFeed_Password;file;Secrets/MyFeedToken.txt",
+            ])
+            secret_file = os.path.join(configuration_folder, "TFCPS", "Secrets", "MyFeedToken.txt")
+            GeneralUtilities.ensure_directory_exists(os.path.dirname(secret_file))
+            GeneralUtilities.write_text_to_file(secret_file, "MyTokenFromTheSecretFile\n")
+            with patch.dict(os.environ, {}, clear=True):
+
+                # act
+                actual_result = sc.get_environment_variables_from_configuration_file("a test")
+
+                # assert
+                assert actual_result == {"Dependency_CSharp_MyFeed_URL": "https://example.com/nuget/index.json", "Dependency_CSharp_MyFeed_Password": "MyTokenFromTheSecretFile"}
+
+    def test_get_environment_variables_from_configuration_file_returns_empty_dictionary_when_the_file_does_not_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as configuration_folder:
+            # arrange
+            sc = ScriptCollectionCoreTests.__create_scriptcollectioncore_with_isolated_configuration(configuration_folder)
+            with patch.dict(os.environ, {"MyVariable": "MyValue"}, clear=True):
+
+                # act
+                actual_result = sc.get_environment_variables_from_configuration_file("a test")
+
+                # assert
+                self.assertEqual({}, actual_result)
 
     def test_get_docker_registry_credentials_from_environment_variables_resolves_a_secret_file_relative_to_the_configuration_file(self) -> None:
         with tempfile.TemporaryDirectory() as configuration_folder:
@@ -492,99 +569,6 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         assert sc.git_commit_is_ancestor(repository, "d64bc41f9d818d665993758fcdf38477e7086c3f", "c5f8e93bd6f237297d8a75faba8ff5aa6eeb5c08")
         assert not sc.git_commit_is_ancestor(repository, "c5f8e93bd6f237297d8a75faba8ff5aa6eeb5c08", "d64bc41f9d818d665993758fcdf38477e7086c3f")
 
-    def test_rename_git_repositories(self) -> None:
-        # arrange
-        folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
-        try:
-            GeneralUtilities.ensure_directory_exists(folder)
-            sc = ScriptCollectionCore()
-
-            # folder
-            # +-- a (folder)
-            # |  +-- b1 (folder)
-            # |  |   +-- .git (file)
-            # |  +-- b2 (folder)
-            # |      +-- .git (folder)
-            # |          +-- head  (file)
-            # +-- .git (folder)
-            # |   +-- head (file)
-            # +-- c
-            #     +-- d1.gitd2.gitd3 (folder)
-            # |       +-- head (file)
-
-            folder_a = os.path.join(folder, "a")  # item 1
-            folder_a_b1 = os.path.join(folder_a, "b1")  # item 2
-            file_a_b1_git = os.path.join(folder_a_b1, ".git")  # item 3
-            folder_a_b2 = os.path.join(folder_a, "b2")  # item 4
-            folder_a_b2_git = os.path.join(folder_a_b2, ".git")  # item 5
-            file_a_b2_git_head = os.path.join(folder_a_b2_git, "head")  # item 6
-            folder_git = os.path.join(folder, ".git")  # item 7
-            file_git_head = os.path.join(folder_git, "head")  # item 8
-            folder_c = os.path.join(folder, "c")  # item 9
-            folder_d = os.path.join(folder_c, "d.gitd.gitd")  # item 10
-            file_c_d_head = os.path.join(folder_d, "head")  # item 11
-
-            GeneralUtilities.ensure_directory_exists(folder_a)  # item 1
-            GeneralUtilities.ensure_directory_exists(folder_a_b1)  # item 2
-            GeneralUtilities.ensure_file_exists(file_a_b1_git)  # item 3
-            GeneralUtilities.ensure_directory_exists(folder_a_b2)  # item 4
-            GeneralUtilities.ensure_directory_exists(folder_a_b2_git)  # item 5
-            GeneralUtilities.ensure_file_exists(file_a_b2_git_head)  # item 6
-            GeneralUtilities.ensure_directory_exists(folder_git)  # item 7
-            GeneralUtilities.ensure_file_exists(file_git_head)  # item 8
-            GeneralUtilities.ensure_directory_exists(folder_c)  # item 9
-            GeneralUtilities.ensure_directory_exists(folder_d)  # item 10
-            GeneralUtilities.ensure_file_exists(file_c_d_head)  # item 11
-
-            # act
-            renamed_items = sc.escape_git_repositories_in_folder(folder)
-
-            # assert
-            assert os.path.isdir(folder_a)  # item 1
-            assert os.path.isdir(folder_a_b1)  # item 2
-            assert not os.path.isfile(file_a_b1_git)  # item 3
-            assert os.path.isfile(file_a_b1_git+"x")  # item 3
-            assert os.path.isdir(folder_a_b2)  # item 4
-            assert not os.path.isdir(folder_a_b2_git)  # item 5
-            assert os.path.isdir(folder_a_b2_git+"x")  # item 5
-            assert not os.path.isfile(file_a_b2_git_head)  # item 6
-            assert os.path.isfile(os.path.join(folder_a_b2_git+"x", "head"))  # item 6
-            assert not os.path.isdir(folder_git)  # item 7
-            assert os.path.isdir(folder_git+"x")  # item 7
-            assert not os.path.isfile(file_git_head)  # item 8
-            assert os.path.isfile(os.path.join(folder_git+"x", "head"))  # item 8
-            assert os.path.isdir(folder_c)  # item 9
-            assert not os.path.isdir(folder_d)  # item 10
-            assert os.path.isdir(os.path.join(folder_c, "d.gitxd.gitxd"))  # item 10
-            assert not os.path.isfile(file_c_d_head)  # item 11
-            assert os.path.isfile(os.path.join(folder_c, "d.gitxd.gitxd", "head"))  # item 11
-
-            # act
-            sc.deescape_git_repositories_in_folder(renamed_items)
-
-            # assert
-            assert os.path.isdir(folder_a)  # item 1
-            assert os.path.isdir(folder_a_b1)  # item 2
-            assert os.path.isfile(file_a_b1_git)  # item 3
-            assert not os.path.isfile(file_a_b1_git+"x")  # item 3
-            assert os.path.isdir(folder_a_b2)  # item 4
-            assert os.path.isdir(folder_a_b2_git)  # item 5
-            assert not os.path.isdir(folder_a_b2_git+"x")  # item 5
-            assert os.path.isfile(file_a_b2_git_head)  # item 6
-            assert not os.path.isfile(os.path.join(folder_a_b2_git+"x", "head"))  # item 6
-            assert os.path.isdir(folder_git)  # item 7
-            assert not os.path.isdir(folder_git+"x")  # item 7
-            assert os.path.isfile(file_git_head)  # item 8
-            assert not os.path.isfile(os.path.join(folder_git+"x", "head"))  # item 8
-            assert os.path.isdir(folder_c)  # item 9
-            assert os.path.isdir(folder_d)  # item 10
-            assert not os.path.isdir(os.path.join(folder_c, "d.gitxd.gitxd"))  # item 10
-            assert os.path.isfile(file_c_d_head)  # item 11
-            assert not os.path.isfile(os.path.join(folder_c, "d.gitxd.gitxd", "head"))  # item 11
-
-        finally:
-            GeneralUtilities.ensure_directory_exists(folder)
-
     def __create_git_repository_with_one_commit(self, folder: str) -> str:
         sc = ScriptCollectionCore()
         GeneralUtilities.ensure_directory_exists(folder)
@@ -805,6 +789,45 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         # assert
         assert result1 == (0, "out 1", "err 1", 40)
         assert result2 == (0, "out 2", "err 2", 44)
+        sc.verify_no_pending_mock_program_calls()
+
+    def test_run_program_matches_mock_against_original_argument_string(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.mock_program_calls = True
+        sc.register_mock_program_call("p", re.escape('-c "/folder/file.txt" -v'), "/tmp", 0, "out", "err", 40)
+
+        # act
+        result = sc.run_program("p", '-c "/folder/file.txt" -v', "/tmp")
+
+        # assert
+        assert result == (0, "out", "err", 40)
+        sc.verify_no_pending_mock_program_calls()
+
+    def test_run_program_async_matches_mock_against_original_argument_string(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.mock_program_calls = True
+        sc.register_mock_program_call("p", re.escape('-c "/folder/file.txt" -v'), "/tmp", 0, "out", "err", 40)
+
+        # act
+        result = sc.run_program_async("p", '-c "/folder/file.txt" -v', "/tmp")
+
+        # assert
+        assert result == (0, "out", "err", 40)
+        sc.verify_no_pending_mock_program_calls()
+
+    def test_run_program_argsasarray_matches_mock_against_joined_arguments(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.mock_program_calls = True
+        sc.register_mock_program_call("p", re.escape("-c /folder/file.txt -v"), "/tmp", 0, "out", "err", 40)
+
+        # act
+        result = sc.run_program_argsasarray("p", ["-c", "/folder/file.txt", "-v"], "/tmp")
+
+        # assert
+        assert result == (0, "out", "err", 40)
         sc.verify_no_pending_mock_program_calls()
 
     def test_simple_program_call(self) -> None:

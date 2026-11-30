@@ -1898,7 +1898,11 @@ class TFCPS_Tools_General:
         project which covers all of them.
         "--force" is required because a restore whose inputs did not change since the last restore is skipped entirely
         (no-op restore) and then writes no lock-file at all. "--force-evaluate" is required because without it an existing
-        lock-file is taken as it is instead of being resolved again."""
+        lock-file is taken as it is instead of being resolved again.
+        The restore is run with the environment-variables of the environment-variables-configuration-file (see
+        ScriptCollectionCore.get_environment_variables_from_configuration_file), because a NuGet.config can read the url and the
+        credentials of a private package-source from them. This lets the update work from every shell and not only from one in which
+        these variables happen to be set."""
         codeunit_name: str = os.path.basename(codeunit_folder)
         sln_file: str = os.path.join(codeunit_folder, f"{codeunit_name}.sln")
         if not os.path.isfile(sln_file):
@@ -1906,7 +1910,8 @@ class TFCPS_Tools_General:
         self.__sc.log.log(f"Update the lock-files of codeunit \"{codeunit_name}\"...")
         GeneralUtilities.ensure_file_exists(os.path.join(codeunit_folder, codeunit_name,"packages.lock.json"))
         GeneralUtilities.ensure_file_exists(os.path.join(codeunit_folder, codeunit_name+"Tests","packages.lock.json"))
-        self.__sc.run_program_argsasarray("dotnet", ["restore", sln_file, "--force", "--force-evaluate"], codeunit_folder)
+        environment_variables: dict[str, str] = self.__sc.get_environment_variables_from_configuration_file(f"the update of the lock-files of codeunit \"{codeunit_name}\"")
+        self.__sc.run_program_argsasarray("dotnet", ["restore", sln_file, "--force", "--force-evaluate"], codeunit_folder, env_vars=environment_variables)
         #dotnet writes the lock-files with the line-endings of the operating-system it runs on, so the same dependencies produce a
         #different file on windows than on linux. The lock-files are committed, so that difference would show up as a change of the whole
         #file in every commit which was created on the other operating-system. They are therefore normalized to LF here, independent of

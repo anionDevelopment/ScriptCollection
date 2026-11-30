@@ -1,8 +1,5 @@
 import os
 import re
-import base64
-import binascii
-import zipfile
 import shlex
 import shutil
 import requests
@@ -11,6 +8,7 @@ from ...GeneralUtilities import GeneralUtilities, Dependency
 from ...SCLog import LogLevel
 from ..TFCPS_CodeUnitSpecific_Base import TFCPS_CodeUnitSpecific_Base, TFCPS_CodeUnitSpecific_Base_CLI
 from ..TFCPS_RemoteBuild import RunnerOperatingSystem
+from .TFCPS_AndroidBuildTools import TFCPS_AndroidBuildTools
 
 
 class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
@@ -20,7 +18,9 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
     android-application-plugin itself and its testcases are located in its own "src/test"-folder, because that is the
     layout gradle defines and the layout the coverage-report of the android-gradle-plugin measures without further
     configuration. The project has to contain the gradle-wrapper ("gradlew" and "gradle/wrapper"), so the gradle-version
-    is pinned by the repository and not by the machine which builds it.
+    is pinned by the repository and not by the machine which builds it. It also has to contain the file
+    "gradle/gradle-daemon-jvm.properties" which states the java-version of the build (for example "toolchainVersion=21",
+    see TFCPS_AndroidBuildTools), so the java-version is pinned by the repository as well. There is no default.
 
     Every gradle-task of the project needs the android-sdk. It is therefore always run on an android-task-runner (see
     SCTaskRunnerAndroid and the remote-build-article in the reference), analogous to the android-target of a
@@ -43,21 +43,13 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
       file(System.getenv('SC_ANDROID_SIGNING_STORE_FILE')); storePassword = System.getenv('SC_ANDROID_SIGNING_STORE_PASSWORD');
       keyAlias = System.getenv('SC_ANDROID_SIGNING_KEY_ALIAS'); keyPassword = System.getenv('SC_ANDROID_SIGNING_KEY_PASSWORD') } } }"
       and "release { signingConfig = System.getenv('SC_ANDROID_SIGNING_STORE_FILE') != null ? signingConfigs.release :
-      signingConfigs.debug }"."""
+      signingConfigs.debug }".
 
-    # The environment-variables (of the machine which runs the build, for example the build-pipeline) which contain the
-    # upload-key of a productive build, mapped to the environment-variables of the gradle-run on the runner which
-    # receive them (see build). The keystore is given as the base64-encoding of the keystore-file, because an
-    # environment-variable can not contain a file.
-    __signing_environment_variables: dict[str, str] = {
-        "Android_Signing_Keystore": "SC_ANDROID_SIGNING_KEYSTORE_BASE64",
-        "Android_Signing_StorePassword": "SC_ANDROID_SIGNING_STORE_PASSWORD",
-        "Android_Signing_KeyAlias": "SC_ANDROID_SIGNING_KEY_ALIAS",
-        "Android_Signing_KeyPassword": "SC_ANDROID_SIGNING_KEY_PASSWORD",
-    }
-
-    # The name the subject of the debug-certificate of the android-sdk contains ("CN=Android Debug,O=Android,C=US").
-    __subject_of_the_debug_certificate: bytes = b"Android Debug"
+    Reproducible builds: the apk in the artifact "BuildResult_APK" is the one gradle builds itself ("assembleRelease"),
+    which is also what a store builds which builds the app from its sourcecode (for example F-Droid). Together with the
+    pinned gradle-, plugin- and java-versions this allows such a store to verify that its own build of a version is
+    identical to the apk of the developer and to publish the apk signed by the developer. See the article "RemoteBuild"
+    in the reference for what the app itself has to fulfill for that."""
 
     # The repositories in which a dependency or a gradle-plugin of an android-app is published. Gradle itself searches
     # all of them (they are the repositories a project declares by "google()", "mavenCentral()" and
@@ -128,8 +120,14 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         runner as environment-variables only (see TFCPS_RemoteBuild.run_program_on_runner); on the runner the keystore
         is written into a temporary file outside of the workspace which is removed when gradle ends. Afterwards it is
         verified that the app-bundle is signed, but not with the debug-key.
+        In a productive build the apk is additionally signed again with the app-signing-key of the app if the
+        environment-variables "Android_AppSigning_<codeunit-name>_Keystore", "..._StorePassword", "..._KeyAlias" and
+        "..._KeyPassword" are set (see TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing); otherwise it
+        stays signed with the upload-key.
         Every other build is signed with the debug-key of the runner, so a developer can build and install the app
-        without the upload-key."""
+        without the upload-key.
+        Like every gradle-run of this codeunit, the build uses the java-version the gradle-project states (see
+        TFCPS_AndroidBuildTools.get_java_major_version)."""
         codeunit_name = self.get_codeunit_name()
         codeunit_version: str = self.tfcps_Tools_General.get_version_of_codeunit(self.get_codeunit_file())
         outputs_folder = os.path.join(self.get_build_folder(), "outputs")
@@ -138,9 +136,12 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         is_signed_with_upload_key = self.get_target_environment_type() == "Productive"
         if is_signed_with_upload_key:
             self._protected_sc.log.log("Build the release-build signed with the upload-key...")
-            signing_environment_variables = TFCPS_CodeUnitSpecific_Android_Functions.get_signing_environment_variables_for_runner(dict(os.environ))
-            script = TFCPS_CodeUnitSpecific_Android_Functions.get_script_which_signs_with_upload_key(self.__get_gradle_arguments(gradle_tasks))
-            self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", ["-c", script], self.get_gradle_project_folder(), outputs_folder, self.__get_folders_which_are_not_transferred(), signing_environment_variables)
+            environment_variables = self.__get_environment_variables_for_runner()
+            environment_variables.update(TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner(dict(os.environ)))
+            build_command, app_signing_environment_variables = TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing("bash " + shlex.join(self.__get_gradle_arguments(gradle_tasks)), "build/outputs/apk/release", codeunit_name, self._protected_sc)
+            environment_variables.update(app_signing_environment_variables)
+            script = TFCPS_AndroidBuildTools.get_script_which_signs_with_upload_key(build_command)
+            self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", ["-c", script], self.get_gradle_project_folder(), outputs_folder, self.__get_folders_which_are_not_transferred(), environment_variables)
         else:
             self._protected_sc.log.log(f'Build the release-build signed with the debug-key of the runner (only a build with target-environment-type "Productive" is signed with the upload-key, this one has "{self.get_target_environment_type()}")...')
             self.__run_gradle_on_runner(gradle_tasks, outputs_folder)
@@ -149,8 +150,7 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         GeneralUtilities.ensure_folder_exists_and_is_empty(aab_folder)
         aab_file_original = self._protected_sc.find_file_by_extension(os.path.join(outputs_folder, "bundle", "release"), "aab")
         if is_signed_with_upload_key:
-            GeneralUtilities.assert_condition(TFCPS_CodeUnitSpecific_Android_Functions.is_signed(aab_file_original), f'The app-bundle "{aab_file_original}" is not signed. The release-build-type of "{self.get_build_file()}" has to use the upload-key which is given by the environment-variables "SC_ANDROID_SIGNING_*" (see the docstring of TFCPS_CodeUnitSpecific_Android_Functions).')
-            GeneralUtilities.assert_condition(not TFCPS_CodeUnitSpecific_Android_Functions.is_signed_with_debug_key(aab_file_original), f'The app-bundle "{aab_file_original}" is signed with the debug-key, so Google Play would reject it. The release-build-type of "{self.get_build_file()}" has to use the upload-key which is given by the environment-variables "SC_ANDROID_SIGNING_*" (see the docstring of TFCPS_CodeUnitSpecific_Android_Functions).')
+            TFCPS_AndroidBuildTools.assert_is_signed_with_upload_key(aab_file_original, self.get_build_file())
         shutil.copyfile(aab_file_original, os.path.join(aab_folder, f"{codeunit_name}.aab"))
 
         apk_folder = os.path.join(self.get_artifacts_folder(), "BuildResult_APK")
@@ -258,10 +258,16 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         return [os.path.join(gradle_project_folder, "build"), os.path.join(gradle_project_folder, ".gradle"), os.path.join(gradle_project_folder, "local.properties")]
 
     @GeneralUtilities.check_arguments
+    def __get_environment_variables_for_runner(self) -> dict[str, str]:
+        """Returns the environment-variables every gradle-run of this codeunit on the runner gets (see
+        TFCPS_AndroidBuildTools.get_environment_variables_for_runner)."""
+        return TFCPS_AndroidBuildTools.get_environment_variables_for_runner(self.get_gradle_project_folder())
+
+    @GeneralUtilities.check_arguments
     def __run_gradle_on_runner(self, tasks: list[str], result_folder: str) -> None:
         """Runs the given gradle-tasks on an android-task-runner and writes the content of result_folder (which must be a
         folder inside this codeunit) back into this codeunit. A failure of gradle raises an exception."""
-        self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", self.__get_gradle_arguments(tasks), self.get_gradle_project_folder(), result_folder, self.__get_folders_which_are_not_transferred(), {})
+        self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", self.__get_gradle_arguments(tasks), self.get_gradle_project_folder(), result_folder, self.__get_folders_which_are_not_transferred(), self.__get_environment_variables_for_runner())
 
     @GeneralUtilities.check_arguments
     def __run_gradle_on_runner_and_get_exit_code(self, tasks: list[str], result_folder: str) -> int:
@@ -272,67 +278,10 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         succeeds."""
         result_folder_relative_to_project = os.path.relpath(result_folder, self.get_gradle_project_folder()).replace("\\", "/")
         script = TFCPS_CodeUnitSpecific_Android_Functions.get_script_which_preserves_exit_code(self.__get_gradle_arguments(tasks), result_folder_relative_to_project, TFCPS_CodeUnitSpecific_Android_Functions.__exit_code_file_name)
-        self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", ["-c", script], self.get_gradle_project_folder(), result_folder, self.__get_folders_which_are_not_transferred(), {})
+        self.run_program_on_remote_runner(RunnerOperatingSystem.Android, "bash", ["-c", script], self.get_gradle_project_folder(), result_folder, self.__get_folders_which_are_not_transferred(), self.__get_environment_variables_for_runner())
         local_exit_code_file = os.path.join(result_folder, TFCPS_CodeUnitSpecific_Android_Functions.__exit_code_file_name)
         GeneralUtilities.assert_file_exists(local_exit_code_file)
         return int(GeneralUtilities.read_text_from_file(local_exit_code_file).strip())
-
-    @staticmethod
-    @GeneralUtilities.check_arguments
-    def get_signing_environment_variables_for_runner(environment: dict[str, str]) -> dict[str, str]:
-        """Returns the environment-variables which give the upload-key to the gradle-run on the runner, taken from the
-        given environment-variables of this machine (see build). The names are compared case-insensitively, because
-        Windows exposes the names of environment-variables upper-cased via os.environ."""
-        environment_upper = {name.upper(): value for name, value in environment.items()}
-        missing_variables = [name for name in TFCPS_CodeUnitSpecific_Android_Functions.__signing_environment_variables if len((environment_upper.get(name.upper()) or GeneralUtilities.empty_string).strip()) == 0]
-        GeneralUtilities.assert_condition(len(missing_variables) == 0, f'A productive build of an android-app is signed with the upload-key, which requires the environment-variable(s) {", ".join(missing_variables)}. "Android_Signing_Keystore" contains the base64-encoding of the keystore-file.')
-        result: dict[str, str] = {}
-        for name, name_on_runner in TFCPS_CodeUnitSpecific_Android_Functions.__signing_environment_variables.items():
-            result[name_on_runner] = environment_upper[name.upper()]
-        # A base64-encoding is often wrapped into several lines (for example by the base64-tool), which is not part of it.
-        keystore_base64 = "".join(result["SC_ANDROID_SIGNING_KEYSTORE_BASE64"].split())
-        try:
-            base64.b64decode(keystore_base64, validate=True)
-        except binascii.Error as exception:
-            raise ValueError('The environment-variable "Android_Signing_Keystore" does not contain a valid base64-encoding of the keystore-file.') from exception
-        result["SC_ANDROID_SIGNING_KEYSTORE_BASE64"] = keystore_base64
-        return result
-
-    @staticmethod
-    @GeneralUtilities.check_arguments
-    def get_script_which_signs_with_upload_key(gradle_arguments: list[str]) -> str:
-        """Returns the bash-script which runs gradle on the runner with the upload-key: it writes the keystore (which it
-        gets base64-encoded in an environment-variable) into a temporary file outside of the workspace of the job, gives
-        that file to gradle via "SC_ANDROID_SIGNING_STORE_FILE" and removes it when the script ends, regardless of how it
-        ends."""
-        return "set -e; " \
-            + 'keystore_file="$(mktemp)"; ' \
-            + """trap 'rm -f "$keystore_file"' EXIT; """ \
-            + """printf '%s' "$SC_ANDROID_SIGNING_KEYSTORE_BASE64" | base64 -d > "$keystore_file"; """ \
-            + "unset SC_ANDROID_SIGNING_KEYSTORE_BASE64; " \
-            + 'export SC_ANDROID_SIGNING_STORE_FILE="$keystore_file"; ' \
-            + "bash " + shlex.join(gradle_arguments)
-
-    @staticmethod
-    @GeneralUtilities.check_arguments
-    def __get_signature_blocks(signed_file: str) -> list[bytes]:
-        """Returns the signature-blocks of a jar-signed file (an app-bundle is jar-signed): the files "META-INF/*.RSA",
-        "META-INF/*.DSA" and "META-INF/*.EC", which contain the certificate of the signer."""
-        with zipfile.ZipFile(signed_file) as archive:
-            return [archive.read(name) for name in archive.namelist() if re.fullmatch(r"META-INF/[^/]+\.(RSA|DSA|EC)", name, re.IGNORECASE)]
-
-    @staticmethod
-    @GeneralUtilities.check_arguments
-    def is_signed(signed_file: str) -> bool:
-        """Whether the given app-bundle is signed."""
-        return len(TFCPS_CodeUnitSpecific_Android_Functions.__get_signature_blocks(signed_file)) > 0
-
-    @staticmethod
-    @GeneralUtilities.check_arguments
-    def is_signed_with_debug_key(signed_file: str) -> bool:
-        """Whether the given app-bundle is signed with the debug-key of an android-sdk. The certificate of that key is
-        always issued to "CN=Android Debug,O=Android,C=US", whose name is contained in the signature-block as text."""
-        return any(TFCPS_CodeUnitSpecific_Android_Functions.__subject_of_the_debug_certificate in block for block in TFCPS_CodeUnitSpecific_Android_Functions.__get_signature_blocks(signed_file))
 
     @staticmethod
     @GeneralUtilities.check_arguments
@@ -351,24 +300,10 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
 
     @staticmethod
     @GeneralUtilities.check_arguments
-    def get_version_code(version: str) -> int:
-        """Returns the versionCode for the given version. Android requires that the versionCode of an update is greater
-        than the one of the installed app, so it is derived from the version: every part of the version gets 3 digits."""
-        match = re.match(r"^(\d+)\.(\d+)\.(\d+)$", version)
-        GeneralUtilities.assert_condition(match is not None, f'"{version}" is not a version in the format "<major>.<minor>.<patch>".')
-        major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
-        GeneralUtilities.assert_condition(minor < 1000 and patch < 1000, f'The minor- and the patch-part of the version "{version}" must be less than 1000 to be representable as versionCode.')
-        result = major*1000000+minor*1000+patch
-        # 2100000000 is the greatest versionCode google-play accepts.
-        GeneralUtilities.assert_condition(result <= 2100000000, f'The version "{version}" is too large to be representable as versionCode.')
-        return result
-
-    @staticmethod
-    @GeneralUtilities.check_arguments
     def set_version_in_build_file_content(content: str, new_version: str) -> str:
         GeneralUtilities.assert_condition(len(TFCPS_CodeUnitSpecific_Android_Functions.__version_code_pattern.findall(content)) == 1, "The build-file must contain exactly one versionCode.")
         GeneralUtilities.assert_condition(len(TFCPS_CodeUnitSpecific_Android_Functions.__version_name_pattern.findall(content)) == 1, "The build-file must contain exactly one versionName.")
-        version_code = TFCPS_CodeUnitSpecific_Android_Functions.get_version_code(new_version)
+        version_code = TFCPS_AndroidBuildTools.get_version_code(new_version)
         content = TFCPS_CodeUnitSpecific_Android_Functions.__version_code_pattern.sub(lambda match: f"{match.group('prefix')}{version_code}", content)
         content = TFCPS_CodeUnitSpecific_Android_Functions.__version_name_pattern.sub(lambda match: f"{match.group('prefix')}{match.group('quote')}{new_version}{match.group('quote')}", content)
         return content
