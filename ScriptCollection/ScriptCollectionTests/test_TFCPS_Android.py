@@ -1,9 +1,9 @@
-import base64
-import os
-import tempfile
 import unittest
-import zipfile
+from unittest.mock import MagicMock
+from ..ScriptCollection.SCLog import SCLog
+from ..ScriptCollection.ScriptCollectionCore import ScriptCollectionCore
 from ..ScriptCollection.TFCPS.Android.TFCPS_CodeUnitSpecific_Android import TFCPS_CodeUnitSpecific_Android_Functions
+from ..ScriptCollection.TFCPS.Android.TFCPS_AndroidBuildTools import TFCPS_AndroidBuildTools
 
 
 BUILD_FILE_CONTENT: str = """plugins {
@@ -24,39 +24,22 @@ dependencies {
 }
 """
 
-SIGNING_ENVIRONMENT: dict[str, str] = {
-    "Android_Signing_Keystore": base64.b64encode(b"content-of-the-keystore").decode("ascii"),
-    "Android_Signing_StorePassword": "store-password",
-    "Android_Signing_KeyAlias": "upload",
-    "Android_Signing_KeyPassword": "key-password",
-}
-
-
-def create_app_bundle(folder: str, signature_files: dict[str, bytes]) -> str:
-    """Writes an app-bundle (a zip-file) which contains a manifest and the given signature-files and returns it."""
-    app_bundle = os.path.join(folder, "app.aab")
-    with zipfile.ZipFile(app_bundle, "w") as archive:
-        archive.writestr("base/manifest/AndroidManifest.xml", b"manifest")
-        for name, content in signature_files.items():
-            archive.writestr(name, content)
-    return app_bundle
-
 
 class TFCPS_AndroidTests(unittest.TestCase):
 
     def test_get_version_code(self) -> None:
-        self.assertEqual(1002003, TFCPS_CodeUnitSpecific_Android_Functions.get_version_code("1.2.3"))
-        self.assertEqual(1, TFCPS_CodeUnitSpecific_Android_Functions.get_version_code("0.0.1"))
+        self.assertEqual(1002003, TFCPS_AndroidBuildTools.get_version_code("1.2.3"))
+        self.assertEqual(1, TFCPS_AndroidBuildTools.get_version_code("0.0.1"))
 
     def test_get_version_code_rejects_too_large_parts(self) -> None:
         with self.assertRaises(Exception):
-            TFCPS_CodeUnitSpecific_Android_Functions.get_version_code("1.1000.0")
+            TFCPS_AndroidBuildTools.get_version_code("1.1000.0")
         with self.assertRaises(Exception):
-            TFCPS_CodeUnitSpecific_Android_Functions.get_version_code("2101.0.0")
+            TFCPS_AndroidBuildTools.get_version_code("2101.0.0")
 
     def test_get_version_code_rejects_invalid_version(self) -> None:
         with self.assertRaises(Exception):
-            TFCPS_CodeUnitSpecific_Android_Functions.get_version_code("1.2")
+            TFCPS_AndroidBuildTools.get_version_code("1.2")
 
     def test_set_version_in_build_file_content(self) -> None:
         # act
@@ -126,87 +109,72 @@ class TFCPS_AndroidTests(unittest.TestCase):
         # assert
         self.assertEqual("mkdir -p build/outputs/roborazzi-comparison; bash gradlew --console=plain verifyRoborazziDebug; echo $? > build/outputs/roborazzi-comparison/GradleExitCode.txt", result)
 
-    def test_get_signing_environment_variables_for_runner(self) -> None:
-        # act
-        result = TFCPS_CodeUnitSpecific_Android_Functions.get_signing_environment_variables_for_runner(SIGNING_ENVIRONMENT)
-
-        # assert
-        self.assertEqual({
-            "SC_ANDROID_SIGNING_KEYSTORE_BASE64": SIGNING_ENVIRONMENT["Android_Signing_Keystore"],
-            "SC_ANDROID_SIGNING_STORE_PASSWORD": "store-password",
-            "SC_ANDROID_SIGNING_KEY_ALIAS": "upload",
-            "SC_ANDROID_SIGNING_KEY_PASSWORD": "key-password",
-        }, result)
-
-    def test_get_signing_environment_variables_for_runner_ignores_the_case_of_the_names(self) -> None:
-        # arrange
-        environment = {name.upper(): value for name, value in SIGNING_ENVIRONMENT.items()}
-
-        # act
-        result = TFCPS_CodeUnitSpecific_Android_Functions.get_signing_environment_variables_for_runner(environment)
-
-        # assert
-        self.assertEqual("upload", result["SC_ANDROID_SIGNING_KEY_ALIAS"])
-
-    def test_get_signing_environment_variables_for_runner_removes_line_breaks_of_the_keystore(self) -> None:
-        # arrange
-        environment = dict(SIGNING_ENVIRONMENT)
-        keystore = SIGNING_ENVIRONMENT["Android_Signing_Keystore"]
-        environment["Android_Signing_Keystore"] = keystore[:8]+"\n"+keystore[8:]+"\n"
-
-        # act
-        result = TFCPS_CodeUnitSpecific_Android_Functions.get_signing_environment_variables_for_runner(environment)
-
-        # assert
-        self.assertEqual(keystore, result["SC_ANDROID_SIGNING_KEYSTORE_BASE64"])
-
-    def test_get_signing_environment_variables_for_runner_requires_all_variables(self) -> None:
-        # arrange
-        environment = dict(SIGNING_ENVIRONMENT)
-        del environment["Android_Signing_KeyPassword"]
-        environment["Android_Signing_KeyAlias"] = " "
-
-        # act
-        with self.assertRaises(ValueError) as raised:
-            TFCPS_CodeUnitSpecific_Android_Functions.get_signing_environment_variables_for_runner(environment)
-
-        # assert
-        self.assertIn("Android_Signing_KeyAlias, Android_Signing_KeyPassword", str(raised.exception))
-        self.assertNotIn("store-password", str(raised.exception))
-
-    def test_get_signing_environment_variables_for_runner_rejects_an_invalid_keystore(self) -> None:
-        # arrange
-        environment = dict(SIGNING_ENVIRONMENT)
-        environment["Android_Signing_Keystore"] = "not base64!"
-
-        # act & assert
+    def test_get_app_signing_environment_variable_name(self) -> None:
+        self.assertEqual("Android_AppSigning_MyApp_Keystore", TFCPS_AndroidBuildTools.get_app_signing_environment_variable_name("MyApp", "Keystore"))
         with self.assertRaises(ValueError):
-            TFCPS_CodeUnitSpecific_Android_Functions.get_signing_environment_variables_for_runner(environment)
+            TFCPS_AndroidBuildTools.get_app_signing_environment_variable_name("MyApp", "Unknown")
 
-    def test_get_script_which_signs_with_upload_key(self) -> None:
+    def test_get_app_signing_environment_variables_for_runner_returns_nothing_without_app_signing_key(self) -> None:
+        self.assertEqual({}, TFCPS_AndroidBuildTools.get_app_signing_environment_variables_for_runner({"Android_Signing_Keystore": "a2V5", "Android_AppSigning_OtherApp_Keystore": "a2V5"}, "MyApp"))
+
+    def test_get_app_signing_environment_variables_for_runner_returns_the_app_signing_key(self) -> None:
+        # arrange: the names are given upper-cased (like Windows exposes them via os.environ) and the base64-encoding wrapped
+        environment = {"ANDROID_APPSIGNING_MYAPP_KEYSTORE": "a2V5\nc3RvcmU=", "ANDROID_APPSIGNING_MYAPP_STOREPASSWORD": "store-password", "ANDROID_APPSIGNING_MYAPP_KEYALIAS": "myapp", "ANDROID_APPSIGNING_MYAPP_KEYPASSWORD": "key-password"}
+
         # act
-        result = TFCPS_CodeUnitSpecific_Android_Functions.get_script_which_signs_with_upload_key(["gradlew", "--console=plain", "bundleRelease"])
+        result = TFCPS_AndroidBuildTools.get_app_signing_environment_variables_for_runner(environment, "MyApp")
 
         # assert
-        self.assertEqual("""set -e; keystore_file="$(mktemp)"; trap 'rm -f "$keystore_file"' EXIT; printf '%s' "$SC_ANDROID_SIGNING_KEYSTORE_BASE64" | base64 -d > "$keystore_file"; unset SC_ANDROID_SIGNING_KEYSTORE_BASE64; export SC_ANDROID_SIGNING_STORE_FILE="$keystore_file"; bash gradlew --console=plain bundleRelease""", result)
+        self.assertEqual({"SC_ANDROID_APP_SIGNING_KEYSTORE_BASE64": "a2V5c3RvcmU=", "SC_ANDROID_APP_SIGNING_STORE_PASSWORD": "store-password", "SC_ANDROID_APP_SIGNING_KEY_ALIAS": "myapp", "SC_ANDROID_APP_SIGNING_KEY_PASSWORD": "key-password"}, result)
 
-    def test_app_bundle_without_signature_is_not_signed(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            app_bundle = create_app_bundle(folder, {})
+    def test_get_app_signing_environment_variables_for_runner_fails_for_a_partially_given_app_signing_key(self) -> None:
+        with self.assertRaises(ValueError):
+            TFCPS_AndroidBuildTools.get_app_signing_environment_variables_for_runner({"Android_AppSigning_MyApp_Keystore": "a2V5", "Android_AppSigning_MyApp_KeyAlias": "myapp"}, "MyApp")
 
-            self.assertFalse(TFCPS_CodeUnitSpecific_Android_Functions.is_signed(app_bundle))
-            self.assertFalse(TFCPS_CodeUnitSpecific_Android_Functions.is_signed_with_debug_key(app_bundle))
+    def test_get_app_signing_environment_variables_for_runner_fails_for_an_invalid_keystore(self) -> None:
+        environment = {"Android_AppSigning_MyApp_Keystore": "not base64!", "Android_AppSigning_MyApp_StorePassword": "a", "Android_AppSigning_MyApp_KeyAlias": "b", "Android_AppSigning_MyApp_KeyPassword": "c"}
+        with self.assertRaises(ValueError):
+            TFCPS_AndroidBuildTools.get_app_signing_environment_variables_for_runner(environment, "MyApp")
 
-    def test_app_bundle_signed_with_debug_key(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            app_bundle = create_app_bundle(folder, {"META-INF/ANDROIDD.RSA": b"\x30\x82...\x0c\x0dAndroid Debug\x31..."})
+    def test_get_script_which_signs_apk_with_app_signing_key(self) -> None:
+        # act
+        result = TFCPS_AndroidBuildTools.get_script_which_signs_apk_with_app_signing_key("build/outputs/apk/release")
 
-            self.assertTrue(TFCPS_CodeUnitSpecific_Android_Functions.is_signed(app_bundle))
-            self.assertTrue(TFCPS_CodeUnitSpecific_Android_Functions.is_signed_with_debug_key(app_bundle))
+        # assert: the apk keeps its alignment (reproducible build) and the passwords are not part of the command-line
+        self.assertTrue(result.startswith("(set -e; apk_folder=build/outputs/apk/release; "))
+        self.assertIn("apksigner\" sign --alignment-preserved --ks \"$app_signing_keystore_file\"", result)
+        self.assertIn("--ks-pass env:SC_ANDROID_APP_SIGNING_STORE_PASSWORD --key-pass env:SC_ANDROID_APP_SIGNING_KEY_PASSWORD", result)
+        self.assertIn("apksigner\" verify", result)
+        self.assertTrue(result.endswith(")"))
 
-    def test_app_bundle_signed_with_upload_key(self) -> None:
-        with tempfile.TemporaryDirectory() as folder:
-            app_bundle = create_app_bundle(folder, {"META-INF/UPLOAD.RSA": b"\x30\x82...\x0c\x07Example\x31..."})
+    @staticmethod
+    def __create_scriptcollectioncore_which_resolves(resolved_values: dict[str, str]) -> MagicMock:
+        """Returns a ScriptCollectionCore whose resolve_optional_environment_variables returns the given values."""
+        sc = MagicMock(spec=ScriptCollectionCore)
+        sc.log = MagicMock(spec=SCLog)
+        sc.resolve_optional_environment_variables.return_value = resolved_values
+        return sc
 
-            self.assertTrue(TFCPS_CodeUnitSpecific_Android_Functions.is_signed(app_bundle))
-            self.assertFalse(TFCPS_CodeUnitSpecific_Android_Functions.is_signed_with_debug_key(app_bundle))
+    def test_get_productive_build_command_with_app_signing_keeps_the_command_without_app_signing_key(self) -> None:
+        # arrange
+        sc = TFCPS_AndroidTests.__create_scriptcollectioncore_which_resolves({})
+
+        # act
+        build_command, environment_variables = TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing("bash gradlew assembleRelease", "build/outputs/apk/release", "MyApp", sc)
+
+        # assert
+        self.assertEqual("bash gradlew assembleRelease", build_command)
+        self.assertEqual({}, environment_variables)
+        sc.log.log.assert_called_once()
+
+    def test_get_productive_build_command_with_app_signing_appends_the_signing(self) -> None:
+        # arrange
+        sc = TFCPS_AndroidTests.__create_scriptcollectioncore_which_resolves({"Android_AppSigning_MyApp_Keystore": "a2V5", "Android_AppSigning_MyApp_StorePassword": "a", "Android_AppSigning_MyApp_KeyAlias": "b", "Android_AppSigning_MyApp_KeyPassword": "c"})
+
+        # act
+        build_command, environment_variables = TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing("bash gradlew assembleRelease", "build/outputs/apk/release", "MyApp", sc)
+
+        # assert: the values are resolved like required environment-variables, but optional
+        self.assertEqual("bash gradlew assembleRelease && "+TFCPS_AndroidBuildTools.get_script_which_signs_apk_with_app_signing_key("build/outputs/apk/release"), build_command)
+        self.assertEqual("a2V5", environment_variables["SC_ANDROID_APP_SIGNING_KEYSTORE_BASE64"])
+        self.assertEqual(["Android_AppSigning_MyApp_Keystore", "Android_AppSigning_MyApp_StorePassword", "Android_AppSigning_MyApp_KeyAlias", "Android_AppSigning_MyApp_KeyPassword"], sc.resolve_optional_environment_variables.call_args[0][0])

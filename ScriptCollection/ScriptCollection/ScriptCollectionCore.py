@@ -362,6 +362,21 @@ class ScriptCollectionCore:
         return result
 
     @GeneralUtilities.check_arguments
+    def resolve_optional_environment_variables(self,environment_variable_names:list[str],required_by:str)->dict[str,str]:
+        """Resolves the value of every given environment-variable which is defined, and omits the others: a variable is defined if the
+        machine-wide environment-variables-configuration-file defines it or if it is set (with content) in the environment of the current
+        process. This is for values which a feature uses only if they are given (for example the app-signing-key of an android-app, see
+        TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing), so they are not declared as required environment-variables
+        of a product (which would make every build of the product require them) but still come from the same sources.
+        A defined variable is resolved exactly like by resolve_environment_variables, so it fails if the configuration-file defines it but
+        its source is not available and the environment does not contain it either: the file states that the value exists, so it must not
+        be omitted silently."""
+        configuration_file: str = self.__get_global_environment_variables_configuration_file()
+        entries: dict[str, tuple[str, str]] = self.__read_environment_variables_configuration_file(configuration_file)
+        defined_environment_variable_names = [name for name in environment_variable_names if name in entries or GeneralUtilities.string_has_content(os.environ.get(name))]
+        return self.resolve_environment_variables(defined_environment_variable_names, required_by)
+
+    @GeneralUtilities.check_arguments
     def get_environment_variables_from_configuration_file(self,required_by:str)->dict[str,str]:
         """Resolves the value of every environment-variable which is defined in the machine-wide environment-variables-configuration-file
         (see get_environment_variables_configuration_file / get_environment_variables_file_in_container). The values are resolved by

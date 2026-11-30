@@ -955,6 +955,98 @@ items:
         # assert
         assert expected_result == actual_result
 
+    def test_get_version_of_package_of_an_app_with_android_project_contains_the_version_code(self) -> None:
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.get_version_of_package("1.3.0", True)
+
+        # assert
+        # The build-number is the versionCode a native android-app gets for the same version.
+        assert "1.3.0+1003000" == result
+
+    def test_get_version_of_package_without_android_project_contains_only_the_version(self) -> None:
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.get_version_of_package("1.3.0", False)
+
+        # assert
+        assert "1.3.0" == result
+
+    def test_get_version_of_package_increases_the_version_code_with_the_version(self) -> None:
+        # act
+        older = int(TFCPS_CodeUnitSpecific_Flutter_Functions.get_version_of_package("1.9.999", True).split("+")[1])
+        newer = int(TFCPS_CodeUnitSpecific_Flutter_Functions.get_version_of_package("2.0.0", True).split("+")[1])
+
+        # assert
+        assert older < newer
+
+    def test_set_version_in_pubspec_content_replaces_an_existing_build_number(self) -> None:
+        # arrange
+        content = "name: app\nversion: 1.2.0+7\nenvironment:\n  sdk: ^3.13.1\n"
+
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.set_version_in_pubspec_content(content, "1.3.0", True)
+
+        # assert
+        assert "name: app\nversion: 1.3.0+1003000\nenvironment:\n  sdk: ^3.13.1\n" == result
+
+    def test_set_version_in_pubspec_content_keeps_crlf_line_breaks(self) -> None:
+        # arrange
+        content = "name: app\r\nversion: 1.2.0\r\nenvironment:\r\n  sdk: ^3.13.1\r\n"
+
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.set_version_in_pubspec_content(content, "1.3.0", True)
+
+        # assert
+        assert "name: app\r\nversion: 1.3.0+1003000\r\nenvironment:\r\n  sdk: ^3.13.1\r\n" == result
+
+    def test_set_version_in_pubspec_content_changes_only_the_first_version_line(self) -> None:
+        # arrange
+        content = "version: 1.2.0\ndependencies:\n  some_package:\n    version: 4.5.6\n"
+
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.set_version_in_pubspec_content(content, "1.3.0", False)
+
+        # assert
+        assert "version: 1.3.0\ndependencies:\n  some_package:\n    version: 4.5.6\n" == result
+
+    def test_get_flutter_version_from_pubspec_content_returns_the_exact_version(self) -> None:
+        # arrange
+        content = "name: my_app\nenvironment:\n  sdk: \">=3.5.0 <4.0.0\"\n  flutter: \"3.47.4\"\n"
+
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_from_pubspec_content(content, "pubspec.yaml")
+
+        # assert
+        assert "3.47.4" == result
+
+    def test_get_flutter_version_from_pubspec_content_accepts_an_unquoted_version(self) -> None:
+        assert "3.47.4" == TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_from_pubspec_content("environment:\n  flutter: 3.47.4\n", "pubspec.yaml")
+
+    def test_get_flutter_version_from_pubspec_content_fails_without_flutter_version(self) -> None:
+        with self.assertRaises(ValueError):
+            TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_from_pubspec_content("name: my_app\nenvironment:\n  sdk: \">=3.5.0 <4.0.0\"\n", "pubspec.yaml")
+
+    def test_get_flutter_version_from_pubspec_content_fails_for_a_range(self) -> None:
+        with self.assertRaises(ValueError):
+            TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_from_pubspec_content("environment:\n  flutter: \">=3.0.0\"\n", "pubspec.yaml")
+
+    def test_get_flutter_version_from_pubspec_content_fails_for_an_incomplete_version(self) -> None:
+        # "3.47" without quotes is read as a number by yaml, so it is checked as text afterwards
+        with self.assertRaises(ValueError):
+            TFCPS_CodeUnitSpecific_Flutter_Functions.get_flutter_version_from_pubspec_content("environment:\n  flutter: 3.47\n", "pubspec.yaml")
+
+    def test_get_command_which_checks_flutter_version(self) -> None:
+        # act
+        result = TFCPS_CodeUnitSpecific_Flutter_Functions.get_command_which_checks_flutter_version("3.47.4")
+
+        # assert
+        assert result.startswith("(set -e; flutter_version=\"$(flutter --version --machine | python3 -c ")
+        assert "if [ \"$flutter_version\" != 3.47.4 ]; then" in result
+        assert result.endswith("exit 1; fi)")
+
+    def test_get_command_which_checks_flutter_version_rejects_a_range(self) -> None:
+        with self.assertRaises(ValueError):
+            TFCPS_CodeUnitSpecific_Flutter_Functions.get_command_which_checks_flutter_version(">=3.0.0")
+
     def test_rewrite_flutter_coverage_package_names_renames_the_root_package(self) -> None:
         # arrange
         cobertura_xml_content = '<packages><package line-rate="1.0" name="lib" complexity="0"><classes/></package></packages>'
