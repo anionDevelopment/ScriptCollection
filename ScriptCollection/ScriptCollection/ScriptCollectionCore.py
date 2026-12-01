@@ -2977,7 +2977,10 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
     @GeneralUtilities.check_arguments
     def run_with_epew(self, program: str, argument: str = "", working_directory: str = None, print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  str =None, throw_exception_if_exitcode_is_not_zero: bool = True, custom_argument: object = None, interactive: bool = False,print_live_output:bool=False,encode_argument_in_base64:bool=False) -> tuple[int, str, str, int]:
         GeneralUtilities.assert_condition(GeneralUtilities.epew_is_available(), "Epew is not available.")
-        epew_argument:list[str]=["-p",program ,"-w", working_directory]
+        epew_argument:list[str]=["-p",program]
+        if working_directory is not None:
+            # "-w" is only passed if a working-directory is given, because epew expects a value for this option and uses the current working-directory if it is omitted.
+            epew_argument=epew_argument+["-w", working_directory]
         if encode_argument_in_base64:
             if arguments_for_log is None:
                 argument_escaped=argument.replace("\"", "\\\"")
