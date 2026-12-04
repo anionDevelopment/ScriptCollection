@@ -306,6 +306,53 @@ class TasksForCommonProjectStructureTests(unittest.TestCase):
             assert b"<version>1.2.3</version>" in written_content
             assert written_content.endswith(b"\n")
 
+    def test_codeunit_is_enabled_returns_the_value_of_the_enabled_attribute(self) -> None:
+        # arrange
+        t = TFCPS_Tools_General(ScriptCollectionCore())
+        namespace = TFCPS_Tools_General.get_common_project_structure_namespace(CommonProjectStructureVersion)
+        with tempfile.TemporaryDirectory() as temporary_folder:
+            codeunit_file = os.path.join(temporary_folder, "TestCodeUnit.codeunit.xml")
+            GeneralUtilities.write_text_to_file(codeunit_file, f'<codeunit xmlns="{namespace}" codeunitspecificationversion="{CommonProjectStructureVersion}" enabled="false"><name>TestCodeUnit</name></codeunit>')
+
+            # act
+            actual_result = t.codeunit_is_enabled(codeunit_file)
+
+            # assert
+            self.assertFalse(actual_result)
+
+    def test_codeunit_is_enabled_names_file_and_version_of_an_unsupported_codeunit_file(self) -> None:
+        #the namespace contains the codeunit-specification-version, so nothing is found in a codeunit-file of another version.
+        #That used to end in "IndexError: list index out of range", which names neither the file nor the reason.
+        # arrange
+        t = TFCPS_Tools_General(ScriptCollectionCore())
+        unsupported_namespace = "https://projects.aniondev.de/PublicProjects/Common/ProjectTemplates/-/tree/main/Conventions/RepositoryStructure/CommonProjectStructure"
+        with tempfile.TemporaryDirectory() as temporary_folder:
+            codeunit_file = os.path.join(temporary_folder, "TestCodeUnit.codeunit.xml")
+            GeneralUtilities.write_text_to_file(codeunit_file, f'<codeunit xmlns="{unsupported_namespace}" codeunitspecificationversion="3.0.0" enabled="true"><name>TestCodeUnit</name></codeunit>')
+
+            # act
+            with self.assertRaises(ValueError) as raised:
+                t.codeunit_is_enabled(codeunit_file)
+
+            # assert
+            message = str(raised.exception)
+            self.assertIn(codeunit_file, message)
+            self.assertIn("'3.0.0'", message)
+            self.assertIn(CommonProjectStructureVersion, message)
+
+    def test_get_dependent_code_units_rejects_an_unsupported_codeunit_file(self) -> None:
+        #without the check the dependencies of such a codeunit-file would silently be read as "none".
+        # arrange
+        t = TFCPS_Tools_General(ScriptCollectionCore())
+        unsupported_namespace = "https://projects.aniondev.de/PublicProjects/Common/ProjectTemplates/-/tree/main/Conventions/RepositoryStructure/CommonProjectStructure"
+        with tempfile.TemporaryDirectory() as temporary_folder:
+            codeunit_file = os.path.join(temporary_folder, "TestCodeUnit.codeunit.xml")
+            GeneralUtilities.write_text_to_file(codeunit_file, f'<codeunit xmlns="{unsupported_namespace}" codeunitspecificationversion="3.0.0" enabled="true"><dependentcodeunits><dependentcodeunit>Other</dependentcodeunit></dependentcodeunits></codeunit>')
+
+            # act and assert
+            with self.assertRaises(ValueError):
+                t.get_dependent_code_units(codeunit_file)
+
     def test_sort_reference_folder(self) -> None:
         assert TFCPS_Tools_General.sort_reference_folder("/folder/Latest", "/folder/Latest") == 0
         assert TFCPS_Tools_General.sort_reference_folder("/folder/v1.1.1", "/folder/Latest") > 0

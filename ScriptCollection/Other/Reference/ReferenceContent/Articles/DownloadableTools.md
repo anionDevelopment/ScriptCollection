@@ -23,12 +23,15 @@ The `ensure_*`-functions are called by the functions which use the respective to
 | TruffleHog            | `download_trufflehog`           | `ensure_trufflehog_is_available`           | GitHub `trufflesecurity/trufflehog`               |
 | OpenAPIGenerator      | `download_openapigenerator`     | `ensure_openapigenerator_is_available`     | Maven-Central (`org.openapitools`)                |
 | AndroidAppBundleTool  | `download_androidappbundletool` | `ensure_androidappbundletool_is_available` | GitHub `google/bundletool`                        |
+| GRYLibrary            | `download_grylibrary`           | `ensure_grylibrary_is_available`           | GitHub `anionDevelopment/GRYLibrary`              |
 
 All of these tools are stored in the global cache (`~/.ScriptCollection/GlobalCache/Tools`).
 The CycloneDX-CLI and MediaMTX are downloaded for all supported platforms (linux/windows/macOS, x64/arm64 where available) so the warmed cache can be reused independent of the executing platform.
 The JRE is the exception here: only the executing platform is warmed, because a JDK-archive is large (~200 MB) and the build-image is built per-platform.
 A specific Temurin-build is pinned (not just the major-version).
 It is used by tools which need a locally runnable JVM; the PlantUML-diagrams are **not** rendered with it (see [Rendering of PlantUML-diagrams](#rendering-of-plantuml-diagrams) below).
+The GRYLibrary is the library which the t4-transformation (`t4_transform`) passes to the t4-templates.
+The artifacts-archive of its latest release is downloaded; which release is the latest one is only looked up through the GitHub-API when the library has to be downloaded, so a build which finds it in the cache does not call the GitHub-API for it.
 
 ## Rendering of PlantUML-diagrams
 
