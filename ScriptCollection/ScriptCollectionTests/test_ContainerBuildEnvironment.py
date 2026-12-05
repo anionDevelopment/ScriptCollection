@@ -104,8 +104,9 @@ class ContainerBuildEnvironmentTests(unittest.TestCase):
                     f"{certificate_file}:/Workspace/RootCAs/MyFileCA.crt:ro",
                 }, recorded.get_values_of("-v"))
                 #only the names are arguments, the values are given to the docker-client through its environment.
-                self.assertEqual({"MyRequiredVariable", "TrustedRootCA_MyInlineCA_ContentBase64"}, recorded.get_values_of("-e"))
-                self.assertEqual({"MyRequiredVariable": "MyRequiredValue", "TrustedRootCA_MyInlineCA_ContentBase64": "bXlDZXJ0aWZpY2F0ZQ=="}, recorded.docker_client_environment)
+                self.assertEqual({"MyRequiredVariable", "TrustedRootCA_MyInlineCA_ContentBase64", "TZ"}, recorded.get_values_of("-e"))
+                #the container gets the timezone of the host (see GeneralUtilities.get_posix_timezone_for_utc_offset).
+                self.assertEqual({"MyRequiredVariable": "MyRequiredValue", "TrustedRootCA_MyInlineCA_ContentBase64": "bXlDZXJ0aWZpY2F0ZQ==", "TZ": GeneralUtilities.get_posix_timezone_for_utc_offset(GeneralUtilities.get_now().utcoffset())}, recorded.docker_client_environment)
                 self.assertNotIn("MyRequiredValue", " ".join(recorded.docker_arguments))
                 self.assertEqual(["CustomPreCodeUnitBuildScriptForContainer.py"], recorded.executed_host_scripts)
 
@@ -144,7 +145,7 @@ class ContainerBuildEnvironmentTests(unittest.TestCase):
                     "/var/run/docker.sock:/var/run/docker.sock",
                     f"{image_registries_file}:/Workspace/ScriptCollectionConfiguration/OCIImages/ImageRegistries.csv:ro",
                 }, recorded.get_values_of("-v"))
-                self.assertEqual(set(), recorded.get_values_of("-e"))
+                self.assertEqual({"TZ"}, recorded.get_values_of("-e"))
 
     def test_mounts_have_the_access_mode_of_the_build_container(self) -> None:
         # arrange

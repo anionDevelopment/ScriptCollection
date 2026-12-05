@@ -561,7 +561,27 @@ class GeneralUtilities:
         result = dt.strftime(pattern)
         result = result[:-2] + time_separator + result[-2:]
         return result
-    
+
+    @staticmethod
+    @check_arguments
+    def get_posix_timezone_for_utc_offset(utc_offset: timedelta) -> str:
+        """Returns the value for the environment-variable "TZ" (POSIX-format, understood by glibc and musl) which describes a
+        timezone with the given fixed offset to UTC, for example "<+0100>-01:00" for +01:00. Note that POSIX states the offset
+        which has to be added to the local time to get UTC, so its sign is the opposite of the sign of utc_offset.
+        This is used to give a container the timezone of the host: the IANA-name of the timezone of the host is not available on
+        every operating-system (for example not on Windows), while its current offset always is. Daylight-saving-time-changes are
+        therefore not followed, which is acceptable for short-living containers.
+        Raises a ValueError if the offset is not a whole number of minutes or not between -24 and +24 hours (exclusive)."""
+        total_seconds = int(utc_offset.total_seconds())
+        if total_seconds % 60 != 0 or utc_offset.microseconds != 0:
+            raise ValueError(f"The utc-offset '{utc_offset}' is not a whole number of minutes.")
+        if not -86400 < total_seconds < 86400:
+            raise ValueError(f"The utc-offset '{utc_offset}' must be between -24 and +24 hours.")
+        sign = "+" if total_seconds >= 0 else "-"
+        posix_sign = "-" if total_seconds >= 0 else "+"
+        hours, minutes = divmod(abs(total_seconds) // 60, 60)
+        return f"<{sign}{hours:02d}{minutes:02d}>{posix_sign}{hours:02d}:{minutes:02d}"
+
     @staticmethod
     @check_arguments
     def string_has_nonwhitespace_content(string: str) -> bool:

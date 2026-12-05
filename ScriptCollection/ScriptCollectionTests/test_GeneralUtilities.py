@@ -302,6 +302,35 @@ class GeneralUtilitiesTests(unittest.TestCase):
         # assert
         assert actual == expected
 
+    def test_get_posix_timezone_for_utc_offset_with_positive_offset(self) -> None:
+        # act
+        actual = GeneralUtilities.get_posix_timezone_for_utc_offset(timedelta(hours=1))
+
+        # assert
+        self.assertEqual("<+0100>-01:00", actual)
+
+    def test_get_posix_timezone_for_utc_offset_with_negative_offset_and_minutes(self) -> None:
+        # act
+        actual = GeneralUtilities.get_posix_timezone_for_utc_offset(-timedelta(hours=9, minutes=30))
+
+        # assert
+        self.assertEqual("<-0930>+09:30", actual)
+
+    def test_get_posix_timezone_for_utc_offset_with_utc(self) -> None:
+        # act
+        actual = GeneralUtilities.get_posix_timezone_for_utc_offset(timedelta(0))
+
+        # assert
+        self.assertEqual("<+0000>-00:00", actual)
+
+    def test_get_posix_timezone_for_utc_offset_rejects_seconds(self) -> None:
+        with self.assertRaises(ValueError):
+            GeneralUtilities.get_posix_timezone_for_utc_offset(timedelta(hours=1, seconds=30))
+
+    def test_get_posix_timezone_for_utc_offset_rejects_offset_of_a_day(self) -> None:
+        with self.assertRaises(ValueError):
+            GeneralUtilities.get_posix_timezone_for_utc_offset(timedelta(hours=24))
+
     def test_is_ignored_by_glob_pattern(self) -> None:
         assert True==GeneralUtilities.is_ignored_by_glob_pattern("/folder/src", "/folder/src/a/b/c.txt", ["**/b/**"])
         assert False==GeneralUtilities.is_ignored_by_glob_pattern("/folder/src", "/folder/src/a/b/c.txt", ["**/x/**"])

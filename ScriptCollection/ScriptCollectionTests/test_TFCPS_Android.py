@@ -109,6 +109,27 @@ class TFCPS_AndroidTests(unittest.TestCase):
         # assert
         self.assertEqual("mkdir -p build/outputs/roborazzi-comparison; bash gradlew --console=plain verifyRoborazziDebug; echo $? > build/outputs/roborazzi-comparison/GradleExitCode.txt", result)
 
+    def test_get_upload_key_environment_variables_for_runner_resolves_the_upload_key(self) -> None:
+        # arrange: the base64-encoding is wrapped, like the base64-tool writes it
+        sc = MagicMock(spec=ScriptCollectionCore)
+        sc.resolve_environment_variables.return_value = {"Android_Signing_Keystore": "a2V5\nc3RvcmU=", "Android_Signing_StorePassword": "store-password", "Android_Signing_KeyAlias": "upload", "Android_Signing_KeyPassword": "key-password"}
+
+        # act
+        result = TFCPS_AndroidBuildTools.get_upload_key_environment_variables_for_runner(sc)
+
+        # assert: the values are resolved like required environment-variables and not only taken from the environment
+        self.assertEqual({"SC_ANDROID_SIGNING_KEYSTORE_BASE64": "a2V5c3RvcmU=", "SC_ANDROID_SIGNING_STORE_PASSWORD": "store-password", "SC_ANDROID_SIGNING_KEY_ALIAS": "upload", "SC_ANDROID_SIGNING_KEY_PASSWORD": "key-password"}, result)
+        self.assertEqual(["Android_Signing_Keystore", "Android_Signing_StorePassword", "Android_Signing_KeyAlias", "Android_Signing_KeyPassword"], sc.resolve_environment_variables.call_args[0][0])
+
+    def test_get_upload_key_environment_variables_for_runner_fails_if_the_upload_key_can_not_be_resolved(self) -> None:
+        # arrange
+        sc = MagicMock(spec=ScriptCollectionCore)
+        sc.resolve_environment_variables.side_effect = ValueError("The value of the environment-variable 'Android_Signing_Keystore' is unknown.")
+
+        # act & assert
+        with self.assertRaises(ValueError):
+            TFCPS_AndroidBuildTools.get_upload_key_environment_variables_for_runner(sc)
+
     def test_get_app_signing_environment_variable_name(self) -> None:
         self.assertEqual("Android_AppSigning_MyApp_Keystore", TFCPS_AndroidBuildTools.get_app_signing_environment_variable_name("MyApp", "Keystore"))
         with self.assertRaises(ValueError):

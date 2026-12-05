@@ -26,7 +26,7 @@ class TFCPS_AndroidBuildTools:
     get_environment_variables_for_runner).
 
     Signing: a productive build is signed with the upload-key of the developer (see
-    get_signing_environment_variables_for_runner and get_script_which_signs_with_upload_key). The app-bundle is what is
+    get_upload_key_environment_variables_for_runner and get_script_which_signs_with_upload_key). The app-bundle is what is
     uploaded to Google Play, so the upload-key is the right key for it. The apk however is what the users install (directly
     or via a store which publishes the apk of the developer, for example F-Droid with a reproducible build), so in a
     productive build it is signed again with the app-signing-key of the app, if that key is given (see
@@ -151,6 +151,21 @@ class TFCPS_AndroidBuildTools:
             result[name_on_runner] = environment_upper[name.upper()]
         result["SC_ANDROID_SIGNING_KEYSTORE_BASE64"] = TFCPS_AndroidBuildTools.__get_keystore_base64(result["SC_ANDROID_SIGNING_KEYSTORE_BASE64"], "Android_Signing_Keystore")
         return result
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_upload_key_environment_variables_for_runner(sc: ScriptCollectionCore) -> dict[str, str]:
+        """Returns the environment-variables which give the upload-key to the build-step on the runner (see
+        get_signing_environment_variables_for_runner).
+        The environment-variables of the upload-key are resolved by ScriptCollectionCore.resolve_environment_variables, so
+        they come from the same sources as the required environment-variables of a product and as the app-signing-key (see
+        get_productive_build_command_with_app_signing): from the machine-wide environment-variables-configuration-file if
+        it defines them, otherwise from the environment. They are required for a productive build, so this fails if one of
+        them can not be determined. They are not declared as required environment-variables of a product, because then
+        every build of the product - also the one of a developer, which is not signed with the upload-key - would require
+        them."""
+        upload_key = sc.resolve_environment_variables(list(TFCPS_AndroidBuildTools.__signing_environment_variables), 'the signing of a productive build of an android-app with the upload-key ("Android_Signing_Keystore" contains the base64-encoding of the keystore-file)')
+        return TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner(upload_key)
 
     @staticmethod
     @GeneralUtilities.check_arguments

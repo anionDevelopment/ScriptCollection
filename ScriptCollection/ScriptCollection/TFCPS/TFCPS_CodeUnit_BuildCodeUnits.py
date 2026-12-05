@@ -595,6 +595,8 @@ class TFCPS_CodeUnit_BuildCodeUnits:
         #environment, because arguments are written to the log and are visible in the process-list of this host, which must not happen for
         #a value which is typically a secret.
         required_environment_variables: dict[str, str] = container_build_environment.get_environment_variables()
+        #the container gets the timezone of this host, so that timestamps which are written inside the container (for example in the log) are shown in the local time of the user and not in UTC.
+        required_environment_variables["TZ"] = GeneralUtilities.get_posix_timezone_for_utc_offset(GeneralUtilities.get_now().utcoffset())
         env_arguments: list[str] = []
         for env_variable_name in required_environment_variables:
             env_arguments += ["-e", env_variable_name]
