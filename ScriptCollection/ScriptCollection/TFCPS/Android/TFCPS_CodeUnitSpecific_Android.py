@@ -116,7 +116,8 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         A productive build (target-environment-type "Productive") is signed with the upload-key, so its app-bundle can be
         uploaded to Google Play. The upload-key is taken from the environment-variables "Android_Signing_Keystore" (the
         base64-encoding of the keystore-file), "Android_Signing_StorePassword", "Android_Signing_KeyAlias" and
-        "Android_Signing_KeyPassword", which are required for a productive build. They are given to the gradle-run on the
+        "Android_Signing_KeyPassword", which are required for a productive build (see
+        TFCPS_AndroidBuildTools.get_upload_key_environment_variables_for_runner). They are given to the gradle-run on the
         runner as environment-variables only (see TFCPS_RemoteBuild.run_program_on_runner); on the runner the keystore
         is written into a temporary file outside of the workspace which is removed when gradle ends. Afterwards it is
         verified that the app-bundle is signed, but not with the debug-key.
@@ -137,7 +138,7 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
         if is_signed_with_upload_key:
             self._protected_sc.log.log("Build the release-build signed with the upload-key...")
             environment_variables = self.__get_environment_variables_for_runner()
-            environment_variables.update(TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner(dict(os.environ)))
+            environment_variables.update(TFCPS_AndroidBuildTools.get_upload_key_environment_variables_for_runner(self._protected_sc))
             build_command, app_signing_environment_variables = TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing("bash " + shlex.join(self.__get_gradle_arguments(gradle_tasks)), "build/outputs/apk/release", codeunit_name, self._protected_sc)
             environment_variables.update(app_signing_environment_variables)
             script = TFCPS_AndroidBuildTools.get_script_which_signs_with_upload_key(build_command)

@@ -194,7 +194,7 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
         A productive build (target-environment-type "Productive") is signed with the upload-key, which is taken from the
         environment-variables "Android_Signing_Keystore" (the base64-encoding of the keystore-file),
         "Android_Signing_StorePassword", "Android_Signing_KeyAlias" and "Android_Signing_KeyPassword" (see
-        TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner); afterwards it is verified that the
+        TFCPS_AndroidBuildTools.get_upload_key_environment_variables_for_runner); afterwards it is verified that the
         app-bundle is signed, but not with the debug-key. The apk of a productive build is additionally signed again with
         the app-signing-key of the app if the environment-variables "Android_AppSigning_<codeunit-name>_*" are set (see
         TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing); otherwise it stays signed with the
@@ -208,7 +208,7 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
         is_signed_with_upload_key = self.get_target_environment_type() == "Productive"
         if is_signed_with_upload_key:
             self._protected_sc.log.log("Build the android-release-build signed with the upload-key...")
-            environment_variables.update(TFCPS_AndroidBuildTools.get_signing_environment_variables_for_runner(dict(os.environ)))
+            environment_variables.update(TFCPS_AndroidBuildTools.get_upload_key_environment_variables_for_runner(self._protected_sc))
             build_command, app_signing_environment_variables = TFCPS_AndroidBuildTools.get_productive_build_command_with_app_signing(build_command, "build/app/outputs/flutter-apk", codeunit_name, self._protected_sc)
             environment_variables.update(app_signing_environment_variables)
             script = TFCPS_AndroidBuildTools.get_script_which_signs_with_upload_key(build_command)

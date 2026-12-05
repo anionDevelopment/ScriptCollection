@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scriptcollection"
-version = "5.0.7"
+version = "5.0.8"
 description = "The ScriptCollection is the place for reusable scripts."
 readme = { file = "ReadMe.md", content-type = "text/markdown" }
 license = "GPL-3.0-only"
@@ -87,6 +87,7 @@ sckeyboarddiagnosis = "ScriptCollection.Executables:KeyboardDiagnosis"
 scmergepdfs = "ScriptCollection.Executables:MergePDFs"
 scobfuscatefilesfolder = "ScriptCollection.Executables:ObfuscateFilesFolder"
 scorganizelinesinfile = "ScriptCollection.Executables:OrganizeLinesInFile"
+scformatmarkdownfile = "ScriptCollection.Executables:FormatMarkdownFile"
 screplacesubstringsinfilenames = "ScriptCollection.Executables:ReplaceSubstringsInFilenames"
 scsearchinfiles = "ScriptCollection.Executables:SearchInFiles"
 sccreatesimplemergewithoutrelease = "ScriptCollection.Executables:CreateSimpleMergeWithoutRelease"

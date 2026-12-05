@@ -64,8 +64,25 @@ class TFCPS_Tools_General:
 
     @GeneralUtilities.check_arguments
     def codeunit_is_enabled(self, codeunit_file: str) -> bool:
+        root: etree._ElementTree = self.__parse_codeunit_file(codeunit_file)
+        enabled_values = root.xpath('//cps:codeunit/@enabled', namespaces={'cps': TFCPS_Tools_General.get_common_project_structure_namespace(CommonProjectStructureVersion)})
+        if len(enabled_values) == 0:
+            raise ValueError(f"The codeunit-file '{codeunit_file}' does not define the attribute 'enabled'.")
+        return GeneralUtilities.string_to_boolean(str(enabled_values[0]))
+
+    def __parse_codeunit_file(self, codeunit_file: str) -> etree._ElementTree:
+        """Parses the given codeunit-file and ensures that it uses a supported codeunit-specification-version.
+        The namespace of a codeunit-file contains the codeunit-specification-version, so the content of a codeunit-file which uses
+        another version can not be found by the queries which read it. Without this check such a file would not be reported as
+        unsupported but would cause misleading consequential errors or would silently be read as if its elements did not exist."""
         root: etree._ElementTree = etree.parse(codeunit_file)
-        return GeneralUtilities.string_to_boolean(str(root.xpath('//cps:codeunit/@enabled', namespaces={'cps': TFCPS_Tools_General.get_common_project_structure_namespace(CommonProjectStructureVersion)})[0]))
+        root_element = root.getroot()
+        actual_namespace = etree.QName(root_element).namespace
+        supported_namespaces = [TFCPS_Tools_General.get_common_project_structure_namespace(version) for version in SupportedCommonProjectStructureVersions]
+        if actual_namespace not in supported_namespaces:
+            actual_version = root_element.get("codeunitspecificationversion")
+            raise ValueError(f"The codeunit-file '{codeunit_file}' uses the codeunit-specification-version '{actual_version}' (namespace '{actual_namespace}'), but this version of ScriptCollection only supports the codeunit-specification-versions {SupportedCommonProjectStructureVersions} (namespaces {supported_namespaces}).")
+        return root
 
     @GeneralUtilities.check_arguments
     def ensure_cyclonedxcli_is_available(self,enforce_update:bool) -> str:
@@ -122,6 +139,7 @@ class TFCPS_Tools_General:
         self.download_trufflehog(enforce_update)
         self.download_openapigenerator(enforce_update)
         self.download_androidappbundletool(enforce_update)
+        self.download_grylibrary(enforce_update)
 
     @GeneralUtilities.check_arguments
     def download_cyclonedx(self, enforce_update: bool = False) -> None:
@@ -160,6 +178,11 @@ class TFCPS_Tools_General:
         # target_folder is not used by ensure_androidappbundletool_is_available (the jar is
         # always stored in the global cache); pass the cache folder as a harmless value.
         self.ensure_androidappbundletool_is_available(self.__sc.get_global_cache_folder(), enforce_update)
+
+    @GeneralUtilities.check_arguments
+    def download_grylibrary(self, enforce_update: bool = False) -> None:
+        self.__sc.log.log("Download cacheable tool \"GRYLibrary\" into global cache...", LogLevel.Debug)
+        self.ensure_grylibrary_is_available(enforce_update)
 
     @GeneralUtilities.check_arguments
     def ensure_file_from_github_assets_is_available_with_retry(self, githubuser: str, githubprojectname: str, local_resource_name: str, local_filename: str, get_filename_on_github, amount_of_attempts: int = 5,enforce_update:bool=False,pinned_version:str=None) -> str:
@@ -349,7 +372,7 @@ class TFCPS_Tools_General:
 
     @GeneralUtilities.check_arguments
     def get_dependent_code_units(self, codeunit_file: str) -> list[str]:
-        root: etree._ElementTree = etree.parse(codeunit_file)
+        root: etree._ElementTree = self.__parse_codeunit_file(codeunit_file)
         result = set(root.xpath('//cps:dependentcodeunit/text()', namespaces={'cps': TFCPS_Tools_General.get_common_project_structure_namespace(CommonProjectStructureVersion)}))
         result = sorted(result)
         return result
@@ -1439,7 +1462,7 @@ class TFCPS_Tools_General:
 
     @GeneralUtilities.check_arguments
     def t4_transform(self, codeunit_folder: str, ignore_git_ignored_files: bool ,use_cache:bool):
-        grylib_dll:str=self.__ensure_grylibrary_is_available(use_cache)
+        grylib_dll:str=self.ensure_grylibrary_is_available(not use_cache)
         repository_folder: str = os.path.dirname(codeunit_folder)
         codeunitname: str = os.path.basename(codeunit_folder)
         codeunit_folder = os.path.join(repository_folder, codeunitname)
@@ -1452,21 +1475,19 @@ class TFCPS_Tools_General:
                 self.__sc.run_program_argsasarray("t4", argument, codeunit_folder)
 
     @GeneralUtilities.check_arguments
-    def __ensure_grylibrary_is_available(self, use_cache:bool) -> None:
+    def ensure_grylibrary_is_available(self, enforce_update:bool) -> str:
+        """Ensures that the GRYLibrary which the t4-transformation uses is available in the global cache and returns the path of
+        its dll-file.
+        The latest release is only looked up (which requires a call of the GitHub-API) if the library has to be downloaded, so a
+        warmed cache (see download_grylibrary) does not need the GitHub-API at all."""
         grylibrary_folder =os.path.join( self.__sc.get_global_cache_folder(),"Tools","GRYLibrary")
         #the artifacts-archive of a GRYLibrary-release contains the folder "GRYLibrary" as root-folder
         grylibrary_dll_file = os.path.join(grylibrary_folder, "GRYLibrary", "BuildResult_DotNet_win-x64", "GRYLibrary.dll")
-        grylibrary_dll_file_exists = os.path.isfile(grylibrary_dll_file)
-        if not os.path.isfile(grylibrary_dll_file):
+        if enforce_update or not os.path.isfile(grylibrary_dll_file):
             self.__sc.log.log("Download GRYLibrary to global cache...",LogLevel.Information)
             grylibrary_latest_tag = self.get_tag_of_latest_github_release("anionDevelopment", "GRYLibrary")
             GeneralUtilities.assert_condition(grylibrary_latest_tag.startswith("v"), f"The tag '{grylibrary_latest_tag}' of the latest GRYLibrary-release does not have the expected format 'v<version>'.")
             grylibrary_latest_version = grylibrary_latest_tag[1:]
-            if grylibrary_dll_file_exists:
-                grylibrary_existing_codeunit_file = os.path.join(grylibrary_folder, "GRYLibrary", "SourceCode", "GRYLibrary.codeunit.xml")
-                grylibrary_existing_codeunit_version = self.get_version_of_codeunit(grylibrary_existing_codeunit_file)
-                if grylibrary_existing_codeunit_version != grylibrary_latest_version:
-                    GeneralUtilities.ensure_directory_does_not_exist(grylibrary_folder)
             GeneralUtilities.ensure_directory_does_not_exist(grylibrary_folder)
             GeneralUtilities.ensure_directory_exists(grylibrary_folder)
             archive_name = f"GRYLibrary_Artifacts_v{grylibrary_latest_version}.zip"

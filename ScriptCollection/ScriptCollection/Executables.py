@@ -188,6 +188,14 @@ def OrganizeLinesInFile() -> int:
     ScriptCollectionCore().organize_lines_in_file(args.file, args.encoding, args.sort, args.remove_duplicated_lines, args.ignore_first_line, args.remove_empty_lines, list(args.ignored_start_character))
 
 
+def FormatMarkdownFile() -> int:
+    parser = argparse.ArgumentParser(description='Formats a markdown-file: inserts an empty line in front of every heading, gives all cells of a column of a table the same width and reduces several consecutive empty lines to one empty line. Headings and tables inside of fenced code-blocks are not changed. The line-endings are normalized to LF.')
+    parser.add_argument('-f','--file', help='Markdown-file which should be formatted. Can be relative to the current working directory.')
+    args = parser.parse_args()
+    ScriptCollectionCore().format_markdown_file(GeneralUtilities.resolve_relative_path(args.file, os.getcwd()))
+    return 0
+
+
 def CreateHashOfFolder() -> int:
     parser = argparse.ArgumentParser(description='Calculates the SHA-256-value of all files in the given folder and stores the hash-value in a file next to the hashed file.')
     parser.add_argument('folder', default=".", help='Folder where the files are stored which should be hashed')

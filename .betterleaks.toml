@@ -12,6 +12,12 @@ paths = [
 ]
 
 [[allowlists]]
+description = "Python bytecode-caches (git-ignored, never published). They are derived from source-files which are scanned themselves; in the compiled form adjacent string-constants are stored directly one after another, which causes false positives (for example the public PGP-fingerprint in test_TFCPS_Other.py which follows the string 'https://example.com/key.txt')."
+paths = [
+    '''__pycache__/''',
+]
+
+[[allowlists]]
 description = "Testdata of the secret-scan of ScriptCollection itself (no real secrets). The testcases of TFCPS_OCIImageSecretScan have to contain the very patterns that scanner looks for, otherwise they could not check that it detects them; the reported private key for example is the marker-line plus the 14 placeholder-characters 'MIIEvQIBADANBg'. The path is unanchored, so it covers the file itself as well as its copy in the source-code-artifact of the codeunit."
 paths = [
     '''ScriptCollectionTests/test_TFCPS_OCIImageSecretScan\.py''',

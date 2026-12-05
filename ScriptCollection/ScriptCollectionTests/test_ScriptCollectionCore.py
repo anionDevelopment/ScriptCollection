@@ -1131,6 +1131,92 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         # assert
         assert result == expected
 
+    def test_format_markdown_content_reduces_several_empty_lines_to_one(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("a\n\n\n\nb\n\n\nc\n\nd\n")
+
+        # assert
+        self.assertEqual("a\n\nb\n\nc\n\nd\n", result)
+
+    def test_format_markdown_content_inserts_empty_line_before_headings(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("# Title\nText\n## Section\nText\n\n### Subsection\n")
+
+        # assert
+        self.assertEqual("# Title\nText\n\n## Section\nText\n\n### Subsection\n", result)
+
+    def test_format_markdown_content_does_not_treat_hashtag_without_whitespace_as_heading(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("Text\n#hashtag\n")
+
+        # assert
+        self.assertEqual("Text\n#hashtag\n", result)
+
+    def test_format_markdown_content_gives_all_cells_of_a_column_the_same_width(self) -> None:
+        # arrange
+        content = "| a | long header |\n|---|:-:|\n| longer value | x |\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual("| a            | long header |\n| ------------ | :---------: |\n| longer value | x           |\n", result)
+
+    def test_format_markdown_content_trims_the_values_of_table_cells(self) -> None:
+        # arrange
+        content = "|   a   |  b |\n|  :-  | -   |\n|   long value | x   |\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual("| a          | b   |\n| :--------- | --- |\n| long value | x   |\n", result)
+
+    def test_format_markdown_content_keeps_escaped_pipes_and_fills_missing_cells(self) -> None:
+        # arrange
+        content = "| a | b |\n| - | -: |\n| x \\| y |\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual("| a      | b   |\n| ------ | --: |\n| x \\| y |     |\n", result)
+
+    def test_format_markdown_content_keeps_lines_without_separator_row_unchanged(self) -> None:
+        # arrange
+        content = "| not | a table |\n| because | no separator |\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_headings_and_tables_in_code_blocks(self) -> None:
+        # arrange
+        content = "Text\n```bash\necho a\n# comment\n| a | b |\n|-|-|\n```\n~~~\n## no heading\n~~~\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_file_normalizes_line_endings_and_formats_content(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        file = os.path.join(tempfile.gettempdir(), str(uuid.uuid4())+".md")
+        GeneralUtilities.write_text_to_file(file, "# Title\r\nText\r\n## Section\r\n\r\n\r\n|a|b|\r\n|-|-|\r\n", self.encoding)
+
+        try:
+            # act
+            sc.format_markdown_file(file)
+
+            # assert
+            self.assertEqual("# Title\nText\n\n## Section\n\n| a   | b   |\n| --- | --- |\n", GeneralUtilities.read_text_from_file(file, self.encoding))
+        finally:
+            GeneralUtilities.ensure_file_does_not_exist(file)
+
     def test_format_json_file_indents_content(self) -> None:
         # arrange
         sc = ScriptCollectionCore()
