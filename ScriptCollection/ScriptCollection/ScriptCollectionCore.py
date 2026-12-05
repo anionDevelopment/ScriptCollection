@@ -3690,6 +3690,113 @@ TXDX
         self.normalize_invisible_characters(file)
 
     @GeneralUtilities.check_arguments
+    def format_markdown_file(self, file: str) -> None:
+        """Formats the given markdown-file as described in format_markdown_content. The line-endings are normalized to LF."""
+        encoding = "utf-8"
+        content = GeneralUtilities.read_text_from_file(file, encoding)
+        GeneralUtilities.write_text_to_file(file, self.format_markdown_content(content), encoding)
+        self.normalize_invisible_characters(file)
+
+    @GeneralUtilities.check_arguments
+    def format_markdown_content(self, content: str) -> str:
+        """Formats the given markdown-content:
+        - Every heading ("# ...", "## ...", etc.) gets an empty line in front of it (except a heading in the first line).
+        - Every table gets the same width for all cells of a column, so the table is also readable as plain text.
+        - Several consecutive empty lines are reduced to one empty line.
+        Headings and tables inside of fenced code-blocks ("```" or "~~~") are not changed, because there they are not
+        markdown but for example comments of a shell-script. The result uses LF as line-ending."""
+        result = content.replace("\r\n", "\n").replace("\r", "\n")
+        result = self.__ensure_empty_line_before_markdown_headings(result)
+        result = self.__format_markdown_tables(result)
+        result = self.__remove_duplicated_empty_lines_in_markdown(result)
+        return result
+
+    @GeneralUtilities.check_arguments
+    def __remove_duplicated_empty_lines_in_markdown(self, content: str) -> str:
+        return re.sub(r"\n{3,}", "\n\n", content)
+
+    @GeneralUtilities.check_arguments
+    def __ensure_empty_line_before_markdown_headings(self, content: str) -> str:
+        result: list[str] = []
+        code_fence: str = None
+        for line in content.split("\n"):
+            code_fence = self.__get_markdown_code_fence_after_line(line, code_fence)
+            # The code-fence is None outside of a code-block; the line which opens a code-block is not a heading anyway.
+            is_heading = code_fence is None and re.match(r"^ {0,3}#{1,6}(\s|$)", line) is not None
+            if is_heading and len(result) > 0 and result[-1].strip() != "":
+                result.append("")
+            result.append(line)
+        return "\n".join(result)
+
+    @GeneralUtilities.check_arguments
+    def __format_markdown_tables(self, content: str) -> str:
+        result: list[str] = []
+        table_lines: list[str] = []
+        code_fence: str = None
+        for line in content.split("\n"):
+            code_fence = self.__get_markdown_code_fence_after_line(line, code_fence)
+            if code_fence is None and line.lstrip().startswith("|"):
+                table_lines.append(line)
+            else:
+                result += self.__format_markdown_table(table_lines)
+                table_lines = []
+                result.append(line)
+        result += self.__format_markdown_table(table_lines)
+        return "\n".join(result)
+
+    @GeneralUtilities.check_arguments
+    def __format_markdown_table(self, table_lines: list[str]) -> list[str]:
+        """Returns the given lines (which all start with "|") with the same width for all cells of a column. Lines which are
+        not a table (no separator-row like "| --- | :-: |" as second line) are returned unchanged."""
+        separator_cell_pattern = r":?-+:?"
+        rows: list[list[str]] = [self.__get_cells_of_markdown_table_row(line) for line in table_lines]
+        if len(rows) < 2 or not all(re.fullmatch(separator_cell_pattern, cell) is not None for cell in rows[1]):
+            return table_lines
+        amount_of_columns = max(len(row) for row in rows)
+        rows = [row+[""]*(amount_of_columns-len(row)) for row in rows]
+        # A separator-cell needs at least 3 characters (for example ":-:").
+        widths: list[int] = [max([3]+[len(row[column]) for index, row in enumerate(rows) if index != 1]) for column in range(amount_of_columns)]
+        indentation = table_lines[0][:len(table_lines[0])-len(table_lines[0].lstrip())]
+        result: list[str] = []
+        for index, row in enumerate(rows):
+            if index == 1:
+                cells = [self.__get_markdown_table_separator_cell(cell, widths[column]) for column, cell in enumerate(row)]
+            else:
+                cells = [cell.ljust(widths[column]) for column, cell in enumerate(row)]
+            result.append(f"{indentation}| {' | '.join(cells)} |")
+        return result
+
+    @GeneralUtilities.check_arguments
+    def __get_cells_of_markdown_table_row(self, line: str) -> list[str]:
+        row = line.strip()[1:]
+        # A trailing "|" ends the row, an escaped one ("\|") is part of the content of the last cell.
+        if row.endswith("|") and not row.endswith("\\|"):
+            row = row[:-1]
+        return [cell.strip() for cell in re.split(r"(?<!\\)\|", row)]
+
+    @GeneralUtilities.check_arguments
+    def __get_markdown_table_separator_cell(self, separator_cell: str, width: int) -> str:
+        # The colons define the alignment of the column and are kept.
+        left = ":" if separator_cell.startswith(":") else ""
+        right = ":" if separator_cell.endswith(":") else ""
+        return left+"-"*(width-len(left)-len(right))+right
+
+    @GeneralUtilities.check_arguments
+    def __get_markdown_code_fence_after_line(self, line: str, code_fence: str) -> str:
+        """Returns the fence ("```" or "~~~") of the code-block the following line is located in, or None if the following
+        line is not located in a code-block. 'code_fence' is the fence of the code-block 'line' is located in (None for no
+        code-block)."""
+        stripped_line = line.strip()
+        if code_fence is None:
+            for fence in ("```", "~~~"):
+                if stripped_line.startswith(fence):
+                    return fence
+            return None
+        if stripped_line.startswith(code_fence) and stripped_line.strip(code_fence[0]) == "":
+            return None
+        return code_fence
+
+    @GeneralUtilities.check_arguments
     def normalize_invisible_characters(self, file: str) -> None:
         # Normalizes all physical line-endings of the given file to LF (replaces CRLF and lone CR by LF) and removes
         # a utf8-byte-order-mark at the begin of the file.
