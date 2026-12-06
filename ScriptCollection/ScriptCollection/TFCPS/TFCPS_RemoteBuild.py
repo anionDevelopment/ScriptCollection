@@ -12,6 +12,7 @@ from enum import Enum
 from ..GeneralUtilities import GeneralUtilities
 from ..ScriptCollectionCore import ScriptCollectionCore
 from ..SCLog import LogLevel
+from .TFCPS_RemoteBuildJobSubmission import JobDescription, JobSubmissionFormat, content_type_of_a_job_submission
 
 #Duration for which the client keeps asking a runner which does not answer before it states that the delegated build has
 #no result here. A job runs on the runner independently of the connection to the client, so an interruption of that
@@ -121,10 +122,10 @@ class TFCPS_RemoteBuild:
         archive_file = self.__create_repository_archive(repository_folder, folders_which_are_not_transferred_relative)
         job_id: str = None
         try:
-            metadata_headers = TFCPS_RemoteBuild.get_headers_of_job_submission(codeunit_name, program, arguments, working_directory_relative, result_folder_relative, environment_variables)
+            job_description = JobDescription(codeunit_name, program, arguments, working_directory_relative, result_folder_relative, environment_variables)
             with open(archive_file, "rb") as archive_content:
                 archive_bytes = archive_content.read()
-            _, submit_response = self.__http(endpoint, "POST", "/jobs", _timeout_of_a_request_in_seconds, metadata_headers, archive_bytes)
+            _, submit_response = self.__http(endpoint, "POST", "/jobs", _timeout_of_a_request_in_seconds, TFCPS_RemoteBuild.get_headers_of_job_submission(), TFCPS_RemoteBuild.get_body_of_job_submission(job_description, archive_bytes))
             submit_answer = json.loads(submit_response.decode("utf-8"))
             job_id = submit_answer["job_id"]
             TFCPS_RemoteBuild.assert_runner_applied_environment_variables(submit_answer, environment_variables, endpoint.url)
@@ -144,17 +145,20 @@ class TFCPS_RemoteBuild:
 
     @staticmethod
     @GeneralUtilities.check_arguments
-    def get_headers_of_job_submission(codeunit_name: str, program: str, arguments: list[str], working_directory_relative: str, result_folder_relative: str, environment_variables: dict[str, str]) -> dict[str, str]:
-        """Returns the headers of the request which submits a job (its body is the repository-archive)."""
+    def get_headers_of_job_submission() -> dict[str, str]:
+        """Returns the headers of the request which submits a job. They only name the format of its body (see
+        get_body_of_job_submission): nothing which describes the job is transferred as a header, because the size of a
+        header is limited by every server which handles the request (see JobSubmissionFormat)."""
         return {
-            "Content-Type": "application/octet-stream",
-            "X-Codeunit-Name": codeunit_name,
-            "X-Program": program,
-            "X-Arguments": base64.b64encode(json.dumps(arguments).encode("utf-8")).decode("ascii"),
-            "X-Working-Directory": working_directory_relative,
-            "X-Result-Folder": result_folder_relative,
-            "X-Environment-Variables": base64.b64encode(json.dumps(environment_variables).encode("utf-8")).decode("ascii"),
+            "Content-Type": content_type_of_a_job_submission,
         }
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_body_of_job_submission(job_description: JobDescription, repository_archive: bytes) -> bytes:
+        """Returns the body of the request which submits a job: the description of the job followed by the
+        repository-archive (see JobSubmissionFormat)."""
+        return JobSubmissionFormat.serialize_job_description(job_description)+repository_archive
 
     @staticmethod
     @GeneralUtilities.check_arguments

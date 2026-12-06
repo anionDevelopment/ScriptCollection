@@ -320,16 +320,6 @@ class SCTaskRunnerServerTests(unittest.TestCase):
             # assert
             self.assertNotIn("SC_TEST_VARIABLE_OF_A_JOB", os.environ)
 
-    def test_valid_set_of_environment_variables(self) -> None:
-        self.assertTrue(SCTaskRunnerServer.is_valid_set_of_environment_variables({}))
-        self.assertTrue(SCTaskRunnerServer.is_valid_set_of_environment_variables({"NAME": "value"}))
-
-    def test_invalid_set_of_environment_variables(self) -> None:
-        self.assertFalse(SCTaskRunnerServer.is_valid_set_of_environment_variables(["NAME"]))
-        self.assertFalse(SCTaskRunnerServer.is_valid_set_of_environment_variables({"NAME": 1}))
-        self.assertFalse(SCTaskRunnerServer.is_valid_set_of_environment_variables({"": "value"}))
-        self.assertFalse(SCTaskRunnerServer.is_valid_set_of_environment_variables({"NA=ME": "value"}))
-
     def test_the_metrics_state_that_no_job_is_running_when_there_is_no_job(self) -> None:
         # arrange
         with tempfile.TemporaryDirectory() as work_folder:
