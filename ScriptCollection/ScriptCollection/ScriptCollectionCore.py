@@ -41,7 +41,7 @@ from .ProgramRunnerBase import ProgramRunnerBase
 from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
 
-version = "5.0.8"
+version = "5.0.9"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:

@@ -40,7 +40,7 @@ Flutter's `linux`-target is *not* part of this mechanism, even though it is also
      may fill again at any moment anyway.
 2. The runner answers the submit **as soon as the archive has arrived** and does everything else in the job: it extracts
    the archive into a **fresh, empty workspace** (isolation), runs the requested program on its operating-system, and
-   returns **only the folder the client stated its result is in** (the client sends it as `X-Result-Folder`).
+   returns **only the folder the client stated its result is in** (the client states it as `result_folder` in the description of the job, see `JobSubmissionFormat`).
    - The extraction belongs to the job and not to the submit-request, because extracting the repository of a large
      codeunit takes minutes during which no data flows - the client and a reverse-proxy between them would run into
      their timeouts although the job is being prepared correctly. A client therefore sees a job which is already running
@@ -54,7 +54,7 @@ Flutter's `linux`-target is *not* part of this mechanism, even though it is also
 ## Secrets for a build-step (environment-variables of a job)
 
 A build-step can need a secret which must not be part of the transferred repository, for example the key which signs an app for a store.
-Such a secret is given to the job as an **environment-variable**: `run_program_on_remote_runner(..., environment_variables)` sends them in the header `X-Environment-Variables` of the submit, and the runner sets them (in addition to its own environment) **only for the program of that job**.
+Such a secret is given to the job as an **environment-variable**: `run_program_on_remote_runner(..., environment_variables)` sends them as part of the description of the job in the body of the submit (see `JobSubmissionFormat`; not as a header, because the size of a header is limited by every server which handles the request, for example by a reverse-proxy in front of the runner, while an environment-variable can contain a whole keystore), and the runner sets them (in addition to its own environment) **only for the program of that job**.
 
 - The values are neither part of the transferred repository nor of the result nor of a log: the runner logs only their names.
 - The runner states the names of the environment-variables it applied in the answer of the submit.

@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from ..GeneralUtilities import GeneralUtilities
 from ..ScriptCollectionCore import ScriptCollectionCore
 from ..SCLog import LogLevel
+from .TFCPS_RemoteBuildJobSubmission import InvalidJobSubmissionError, JobSubmissionFormat, content_type_of_a_job_submission
 
 #Size of the chunks in which the archives are copied between the network-connection and the disk. The archives are
 #transferred chunk-wise instead of being held in memory as a whole because both of them are regularly large (the payload
@@ -102,11 +103,6 @@ class SCTaskRunnerServer:
             protocol = "https"
         self.__sc.log.log(f"SCTaskRunner for operating-system '{self.operating_system_name}' is listening on {protocol}://{host}:{port}.")
         server.serve_forever()
-
-    @staticmethod
-    def is_valid_set_of_environment_variables(environment_variables) -> bool:
-        """Whether the given (deserialized) value is a set of environment-variables a job can be started with."""
-        return isinstance(environment_variables, dict) and all(isinstance(name, str) and isinstance(value, str) and len(name) > 0 and "=" not in name for name, value in environment_variables.items())
 
     @GeneralUtilities.check_arguments
     def __start_job(self, archive_stream, archive_size: int, codeunit_name: str, program: str, arguments: list[str], working_directory: str, result_folder: str, environment_variables: dict[str, str]) -> str:  # pylint:disable=unused-private-member  # accessed via name-mangling inside the nested request-handler
@@ -474,25 +470,26 @@ class SCTaskRunnerServer:
                     self.__send_text(404, "Not found")
                     return
                 #A request which does not state what is to be run is a defect of the client and not of the runner, so it
-                #is answered with what is missing instead of with the 500 of an unexpected failure.
-                missing_headers = [header for header in ("Content-Length", "X-Codeunit-Name", "X-Program", "X-Arguments", "X-Result-Folder") if self.headers.get(header) is None]
-                if len(missing_headers) > 0:
-                    self.__send_text(400, f"The request does not contain the required header(s) {', '.join(missing_headers)}.")
+                #is answered with what is wrong instead of with the 500 of an unexpected failure.
+                if self.headers.get("Content-Length") is None:
+                    self.__send_text(400, "The request does not contain the required header Content-Length.")
+                    return
+                #The description of the job is part of the body (see JobSubmissionFormat). A body in another format is
+                #refused here and not interpreted: it comes from a client whose version does not match this runner (for
+                #example one which transfers the description of the job as headers), and its body would be taken as a
+                #description which it is not.
+                if self.headers.get("Content-Type") != content_type_of_a_job_submission:
+                    self.__send_text(415, f"The body of a job-submission has to be in the format '{content_type_of_a_job_submission}', but the request states '{self.headers.get('Content-Type')}'. The version of ScriptCollection of the client does not match the one of this runner; update the older one of them.")
                     return
                 content_length = int(self.headers.get("Content-Length"))
-                codeunit_name = self.headers.get("X-Codeunit-Name")
-                program = self.headers.get("X-Program")
-                arguments = json.loads(base64.b64decode(self.headers.get("X-Arguments")).decode("utf-8"))
-                working_directory = self.headers.get("X-Working-Directory", ".")
-                result_folder = self.headers.get("X-Result-Folder")
-                #A client of a version which does not know environment-variables does not send this header.
-                environment_variables_header = self.headers.get("X-Environment-Variables")
-                environment_variables = {} if environment_variables_header is None else json.loads(base64.b64decode(environment_variables_header).decode("utf-8"))
-                if not SCTaskRunnerServer.is_valid_set_of_environment_variables(environment_variables):
-                    self.__send_text(400, "The header X-Environment-Variables must contain a json-object whose names and values are texts.")
+                try:
+                    job_description, size_of_the_job_description = JobSubmissionFormat.read_job_description(self.rfile, content_length)
+                except InvalidJobSubmissionError as exception:
+                    self.__send_text(400, str(exception))
                     return
-                #the body is handed over as a stream (and not read here) so the archive is written to disk chunk-wise, see __start_job.
-                job_id = outer._SCTaskRunnerServer__start_job(self.rfile, content_length, codeunit_name, program, arguments, working_directory, result_folder, environment_variables)
+                environment_variables = job_description.environment_variables
+                #the rest of the body is handed over as a stream (and not read here) so the archive is written to disk chunk-wise, see __start_job.
+                job_id = outer._SCTaskRunnerServer__start_job(self.rfile, content_length-size_of_the_job_description, job_description.codeunit_name, job_description.program, job_description.arguments, job_description.working_directory, job_description.result_folder, environment_variables)
                 #The names of the applied environment-variables are part of the answer, so that a client can tell this runner
                 #from one which does not support environment-variables and would ignore them (see TFCPS_RemoteBuild).
                 self.__send_json(200, {"job_id": job_id, "applied_environment_variables": sorted(environment_variables.keys())})
