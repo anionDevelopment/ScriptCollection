@@ -1,5 +1,5 @@
 -----BEGIN PGP SIGNED MESSAGE-----
-Hash: SHA256
+Hash: SHA512
 
 # If you would like to report a security issue
 # you may report it to:
@@ -8,19 +8,20 @@ Expires: 2034-12-31T23:59:59.999
 Encryption: https://raw.githubusercontent.com/anionDev/anionDev/main/PublicKeys/PGP-Key.txt
 Preferred-Languages: en, de
 Canonical: https://raw.githubusercontent.com/anionDevelopment/ScriptCollection/main/.well-known/security.txt
+
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCAAdFiEEvVGQBLyIDHMspke4cqOMNHa+Jy8FAmqZ2TMACgkQcqOMNHa+
-Jy/2JhAAg7VoYLCyhtK0Fx0dDP/qasgkUqBWt/kNANsYtoBk7RGk7Q0FMC1pHku2
-BNcN8qljmWrDeM5ouCNxwjP6XG2rCv7eK+ar4xS+QsnB6GZ62QQD6TvB0jlbbVEh
-qUQx0/YyK4Sx+IZhoVWwzByMZqWJYOSovpBKJeokEmiKMi9anYen02/TKW1WBQUL
-/5knzyfZeNnUsOSu0NbX0Dj5TCtbqCqrJox+2DmfglOQ+EvZETDWSoCzvMCVxonM
-nxWLIizKwqMn+LQ5Wy7/qMBDXV7JtXl01ORGNCEQvGkvqkd4MvbochkNLr8ajDjf
-K4jkY3p1wnak282mjNE0kwtN8lnopDsWaXuXigTFYe7SraxI0oLTVmpoIY3NOcLD
-ibYn8/XNALMajfETPnWexcpKyEv+M3YmQSelCXVATxrvW1L1oKKV/RQ2qRRCtGE8
-GGf+G2EDpmgYvJ1vitmRKiKYPadKj4tV9ASlxGFxeFY3fD+9nCD1eblcINY2XFp7
-fSsXYZeqeAVDqu89XaECUPnpHB3BjGbOiflizSXOqUPWoeNTALOxFKgmZCT+hZzI
-6CW8AhyPkyuKGq8dJrB2SuUPZrOGGruscMOdhXFa5St2vrnMlWcNb0ufqPYNdXpt
-HXxYvfkcI3bGqubBr1OBXE8RMBDRy2zTUGn8gdPc+IqESyR6zck=
-=jbbg
+iQIzBAEBCgAdFiEEvVGQBLyIDHMspke4cqOMNHa+Jy8FAmsVdSUACgkQcqOMNHa+
+Jy9mWxAAoQTaJfLwtujDo8imLpQriW7KC1ZUGJI878HmGnCEzF7v1K0CBfGB6QBH
+bzkHz1n6JoyAgrE2zAoYUnrmcPIw4XwdboEdS1BO3as4Ja1wwTHDug5LeLst6Kii
+ispRfhjMgwVNSAmhVsKJo0PeADk5d1DfbPsTQjxAq996gLEyuQhOC6MY5zuFYawc
+XvCt3Fc16VGYIvk12ylCwQBMI6Sgi8pW3WpuqvmCxK0TqWAPhGk03znNnwXq4iL7
+WjpWcUAi+L6Ze752P6ce/zKM3eOvZ31pR49ADp1bRPloXqW1nu3tDh4vb3M8nOFV
+woQoQkJ1mwuIy57P/NMtS5xLy2f9KJ6zg4VptEhH+ESpxboSnlblAbWhig1eoxwB
+Gp6Vdfr/B3wmTqRdXMnhzB1qNxs9NvyHZmusK1js3dnkhA3NyFPqnmo9zSOxTOBc
+c13rlXnLnwVI6+1t70aKk60tbTuWNcqA2sSIixfwvUz2PiyYuBIgpTStMJDKZsHR
+b1de6QQD+SDBKkqkGC96iQRx6nGw6p7dIstgnY2R4+A7NixKcyNBZtXrixgCYnqC
+YCwgvV7AnRvH7JAHaOiySynCaJ9LRE0Z2dHVmFDvtWPKp8kqq3LWK1MqnTtyWUnt
+//Fw5S/3+zFYAu7Lk/w4qRjzx9VJDDug6AlHHa7jujWwBWtvGkw=
+=UhZx
 -----END PGP SIGNATURE-----
