@@ -1,6 +1,5 @@
 import os
-import json
-import base64
+import io
 import tarfile
 import tempfile
 import unittest
@@ -9,6 +8,7 @@ from ..ScriptCollection.GeneralUtilities import GeneralUtilities
 from ..ScriptCollection.ScriptCollectionCore import ScriptCollectionCore
 from ..ScriptCollection.SCLog import LogLevel
 from ..ScriptCollection.TFCPS import TFCPS_RemoteBuild as remote_build_module
+from ..ScriptCollection.TFCPS.TFCPS_RemoteBuildJobSubmission import JobDescription, JobSubmissionFormat, content_type_of_a_job_submission
 from ..ScriptCollection.TFCPS.TFCPS_RemoteBuild import TFCPS_RemoteBuild, RunnerEndpoint, RunnerOperatingSystem, RunnerNotReachableError, RunnerRequestFailedError
 
 
@@ -238,13 +238,25 @@ class TFCPS_RemoteBuildTests(unittest.TestCase):
             # assert
             self.assertIn(file_of_a_similarly_named_folder, actual_files)
 
-    def test_the_environment_variables_are_part_of_the_submission_of_a_job(self) -> None:
+    def test_the_description_of_a_job_is_part_of_the_body_of_its_submission_and_not_of_its_headers(self) -> None:
+        # A header is limited in its size by every server which handles the request, so nothing which describes the job is
+        # allowed to be transferred as one.
+        # arrange
+        job_description = JobDescription("MyCodeunit", "bash", ["gradlew"], "MyCodeunit/MyCodeunit", "MyCodeunit/MyCodeunit/build/outputs", {"NAME": "value"})
+        repository_archive = b"the repository-archive"
+
         # act
-        headers = TFCPS_RemoteBuild.get_headers_of_job_submission("MyCodeunit", "bash", ["gradlew"], "MyCodeunit/MyCodeunit", "MyCodeunit/MyCodeunit/build/outputs", {"NAME": "value"})
+        headers = TFCPS_RemoteBuild.get_headers_of_job_submission()
+        body = TFCPS_RemoteBuild.get_body_of_job_submission(job_description, repository_archive)
 
         # assert
-        self.assertEqual({"NAME": "value"}, json.loads(base64.b64decode(headers["X-Environment-Variables"]).decode("utf-8")))
-        self.assertEqual(["gradlew"], json.loads(base64.b64decode(headers["X-Arguments"]).decode("utf-8")))
+        self.assertEqual({"Content-Type": content_type_of_a_job_submission}, headers)
+        stream = io.BytesIO(body)
+        read_job_description, size_of_the_job_description = JobSubmissionFormat.read_job_description(stream, len(body))
+        self.assertEqual({"NAME": "value"}, read_job_description.environment_variables)
+        self.assertEqual(["gradlew"], read_job_description.arguments)
+        self.assertEqual(repository_archive, body[size_of_the_job_description:])
+        self.assertEqual(repository_archive, stream.read())
 
     def test_a_runner_which_applied_the_environment_variables_is_accepted(self) -> None:
         TFCPS_RemoteBuild.assert_runner_applied_environment_variables({"job_id": "job1", "applied_environment_variables": ["A", "B"]}, {"B": "2", "A": "1"}, "https://runner.example.com")
