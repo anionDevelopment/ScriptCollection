@@ -3062,11 +3062,13 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
 
     @GeneralUtilities.check_arguments
     def is_major_branch(self, branch_name: str) -> bool:
-        return branch_name.startswith("major/")
+        return (branch_name.startswith("major/")
+            or branch_name.startswith("epic/"))
 
     @GeneralUtilities.check_arguments
     def is_minor_branch(self, branch_name: str) -> bool:
-        return branch_name.startswith("minor/")
+        return (branch_name.startswith("minor/")
+            or branch_name.startswith("feature/"))
 
     @GeneralUtilities.check_arguments
     def is_fix_branch(self, branch_name: str) -> bool:
