@@ -15,6 +15,7 @@ from .TFCPS_ProjectLinting import TFCPS_ProjectLinting
 from .TFCPS_OCIImageSecretScan import TFCPS_OCIImageSecretScan
 from .TFCPS_Tools_General import TFCPS_Tools_General, CommonProjectStructureVersion
 from .ContainerBuildEnvironment import ContainerBuildEnvironment
+from .NodeModulesVolumes import NodeModulesVolumes
 
 
 class TFCPS_UpdateDependenciesHook(TFCPS_BuildCodeUnitsHook):
@@ -538,14 +539,16 @@ class TFCPS_CodeUnit_BuildCodeUnits:
         return os.path.exists("/.dockerenv") or self.sc.is_running_in_container()
 
     @GeneralUtilities.check_arguments
-    def __get_base_mount_arguments(self, base_mount_folder: str, container_base_mount_folder: str) -> list[str]:
+    def __get_base_mount_arguments(self, base_mount_folder: str, container_base_mount_folder: str, container_repository_folder: str) -> list[str]:
         """Returns the docker-arguments which make base_mount_folder available inside the build-container.
-        Running directly on a host the folder is bind-mounted. Running in a container whose docker-socket is forwarded to the daemon of the
+        Running directly on a host the folder is bind-mounted, and the "node_modules"-folders of the repository are hidden by volumes (see
+        NodeModulesVolumes for why). Running in a container whose docker-socket is forwarded to the daemon of the
         host (for example the sandbox of scrais), a bind-mount would be resolved by that daemon, where the path of this process does not
         exist: docker would silently create an empty folder, so the build would find no repository. The volumes of this container are
-        shared with the build-container instead, which makes the folder visible there under exactly the path this process uses."""
+        shared with the build-container instead, which makes the folder visible there under exactly the path this process uses; they
+        already define where the "node_modules"-folders are located, so no volumes are added for them."""
         if not self.__is_running_in_container():
-            return ["-v", f"{base_mount_folder}:{container_base_mount_folder}"]
+            return ["-v", f"{base_mount_folder}:{container_base_mount_folder}"] + NodeModulesVolumes(self.tfcps_tools_general, self.repository).get_volume_arguments(container_repository_folder)
         return ["--volumes-from", self.sc.get_own_container_id()]
 
     @GeneralUtilities.check_arguments
@@ -610,7 +613,7 @@ class TFCPS_CodeUnit_BuildCodeUnits:
         ] + ([] if in_container else mount_arguments) + env_arguments + [
             image,
         ] + executable_arguments
-        docker_arguments = self.__get_base_mount_arguments(base_mount_folder, container_base_mount_folder) + container_arguments
+        docker_arguments = self.__get_base_mount_arguments(base_mount_folder, container_base_mount_folder, container_repository_folder) + container_arguments
         self.sc.log.log(f"{log_message} using image \"{image}\"...")
         image_address, image_tag = ScriptCollectionCore.split_image_address_and_tag(image)
         self.sc.docker_pull(image_address, image_tag)

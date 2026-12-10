@@ -263,6 +263,31 @@ A build in a container (`scbuildcodeunitsc`) - on the host:
 If the build itself runs in a container whose docker-socket is forwarded to the docker-daemon of the host (for example in the sandbox of [`scrais`](./RunAgentInSandbox.md)), the paths of that container do not exist for the daemon.
 In this case the build-container gets the volumes of the own container (`--volumes-from`), so the repository has the same path as in the own container, and the files of the configuration-folder are copied into the created container instead of being mounted, which means they are not read-only there.
 
+#### Volumes for the node_modules-folders
+
+The repository is bind-mounted into the build-container, so everything the build writes is written to the repository on the host.
+The only exception are the `node_modules`-folders: each of them is hidden by a docker-volume inside the container.
+This applies to the `node_modules`-folder of every folder which contains a `package.json` and is the repository itself, the folder of an enabled codeunit or its source-folder `<codeunit>/<codeunit>`.
+
+The reasons are:
+
+- A `node_modules`-folder consists of a very large number of small files. On a host whose operating-system differs from the one of the container (Docker Desktop on Windows or macOS) a bind-mount goes through a network-filesystem, where loading these files can take longer than the tools which load them are willing to wait (for example the test-runner vitest fails with `Timeout waiting for worker to respond`).
+- The installed packages contain platform-specific binaries. With the volume the container neither uses nor overwrites the packages which were installed by a build on the host, so switching between `scbuildcodeunits` and `scbuildcodeunits -c` does not require a new installation each time.
+
+Consequences:
+
+- The first build in a container installs the packages into the volume; the following builds reuse them.
+- The `node_modules`-folder on the host is not changed by a build in a container. If it does not exist, docker creates it as an empty folder, because it is the mount-point of the volume.
+- The volumes are named `scbuild-<hash>-<folder>-node-modules` (and `scbuild-<hash>-node-modules` for the repository itself), where `<hash>` identifies the path of the repository on the host, so that two working-copies of the same product do not share a volume, and `<folder>` is the folder in lowercase, for example `scbuild-0123456789ab-myfrontendcodeunit-node-modules`.
+- A volume is never removed automatically. The volumes can be listed and one of them can be removed with:
+
+```cmd
+docker volume ls --filter name=scbuild-
+docker volume rm <volume-name>
+```
+
+No volumes are added if the build itself runs in a container, because the shared volumes of that container already define where the `node_modules`-folders are located.
+
 Inside the container `scbuildcodeunits` then runs the same steps as a build on the host, with one difference: `CustomPreCodeUnitBuildScriptInContainer.py` is executed instead of `CustomPreCodeUnitBuildScript.py`.
 The required environment-variables are resolved again in step 1, from the mounted `TFCPS/EnvironmentVariables.csv`; a value whose source is not available inside the container (for example a `hostenvvariable` or a secret-file outside of `TFCPS`) is taken from the environment-variable which the host passed into the container.
 
