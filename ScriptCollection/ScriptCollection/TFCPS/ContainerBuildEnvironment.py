@@ -85,12 +85,14 @@ class ContainerBuildEnvironment:
     def get_environment_variables(self) -> dict[str, str]:
         """Returns the environment-variables (name and value) which a container gets: the ones which are declared as required in
         <repository>/.ScriptCollection/ProductInformation.xml (including the ones which are declared for this machine, see
-        TFCPS_Tools_General.get_required_environment_variable_names) and the TrustedRootCA_<name>_ContentBase64-variables. The values are
+        TFCPS_Tools_General.get_required_environment_variable_names), the TrustedRootCA_<name>_ContentBase64-variables and TZ. The values are
         typically secrets: a caller must give them to docker through the environment of the docker-client and pass only their names as
         arguments, because arguments are written to the log and are visible in the process-list of this host."""
         result: dict[str, str] = self.__tfcps_tools_general.get_required_environment_variables(self.__repository)
         _, inline_cas = self.__get_trusted_root_cas()
         result.update(inline_cas)
+        #the container gets the timezone of this host, so that timestamps which are written inside the container (for example in the log) are shown in the local time of the user and not in UTC.
+        result["TZ"] = GeneralUtilities.get_posix_timezone_for_utc_offset(GeneralUtilities.get_now().utcoffset())
         return result
 
     @GeneralUtilities.check_arguments

@@ -1,4 +1,5 @@
 import argparse
+from ..GeneralUtilities import GeneralUtilities
 from ..ScriptCollectionCore import ScriptCollectionCore
 from ..SCLog import  LogLevel
 from .TFCPS_Tools_General import TFCPS_Tools_General
@@ -32,6 +33,7 @@ class TFCPS_Generic_CLI:
 
     @staticmethod
     def parse(file:str)->TFCPS_Generic_Functions:
+        GeneralUtilities.reconfigure_standard_input_and_outputs()
         parser = argparse.ArgumentParser()
         verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
         parser.add_argument('-r', '--repository', required=False, default=None)

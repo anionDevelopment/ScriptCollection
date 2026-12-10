@@ -19,7 +19,11 @@ class ProgramRunnerPopen(ProgramRunnerBase):
         # Otherwise spawned child-processes (e.g. .NET-tools resolving Path.GetTempPath()) would create temp-content
         # relative to their working-directory (e.g. a leftover 'tmp/<guid>'-folder inside a codeunit-folder).
         base_environment = GeneralUtilities._internal_with_absolute_temp_folder_environment_variables(os.environ)
-        env = {**base_environment, **env_vars} if env_vars is not None else base_environment
+        # A started python-program has to write UTF-8, because its output is read through a pipe, for which python would otherwise use the
+        # encoding of the system-locale (e.g. cp1252 on Windows) and fail on characters which this encoding does not know. Only the
+        # standard-streams are affected, not the encoding of files. The variable is inherited by the child-processes of the program.
+        encoding_environment = {"PYTHONIOENCODING": "utf-8"}
+        env = {**base_environment, **encoding_environment, **(env_vars if env_vars is not None else {})}
         return arguments_for_process, env
 
     @GeneralUtilities.check_arguments

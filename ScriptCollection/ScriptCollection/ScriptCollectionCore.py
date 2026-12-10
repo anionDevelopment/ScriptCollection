@@ -42,7 +42,7 @@ from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.0"
+version = "5.1.1"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -3088,8 +3088,8 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
           In this case the version of the tag of the current commit is returned. Otherwise an exception will be thrown.
         - On all other branches the version of the latest tag is returned as long as the current commit is tagged and the repository does not have uncommitted changes.
           If the current commit is not tagged or the repository has uncommitted changes then the version of the latest tag will be incremented depending on the name of the current branch:
-          - Branches with the prefix "major/" increase the major-version and reset the minor- and the patch-version to 0.
-          - Branches with the prefix "minor/" increase the minor-version and reset the patch-version to 0.
+          - Branches with the prefix "major/" or "epic/" increase the major-version and reset the minor- and the patch-version to 0.
+          - Branches with the prefix "minor/" or "feature/" increase the minor-version and reset the patch-version to 0.
           - Branches with the prefix "fix/" or "other/" increase the patch-version.
           - All other branches are not allowed. In this case an exception will be thrown.
         """
@@ -3743,24 +3743,38 @@ TXDX
                 self.normalize_invisible_characters(file)
 
     @GeneralUtilities.check_arguments
-    def format_markdown_files_in_repository(self, repository_folder: str, excluded_patterns: list[str]) -> None:
-        """Calls format_markdown_file for all not-git-ignored markdown-files inside 'repository_folder'. Files of
-        submodules and symbolic links are not formatted. A file is also not formatted if one of the glob-patterns
-        matches its path or the path of one of its folders. The patterns are relative to 'repository_folder'."""
-        GeneralUtilities.assert_condition(os.path.isdir(repository_folder), f"Folder '{repository_folder}' does not exist.")
+    def format_markdown_files_in_folder(self, folder: str, excluded_patterns: list[str], consider_git: bool) -> None:
+        """Calls format_markdown_file for all markdown-files inside 'folder'. When 'consider_git' is set, 'folder'
+        must be a git-repository and only its not-git-ignored files are formatted, so also no files of submodules.
+        Symbolic links and the content of ".git"-folders are never formatted. A file is also not formatted if one of
+        the glob-patterns matches its path or the path of one of its folders. The patterns are relative to 'folder'."""
+        GeneralUtilities.assert_condition(os.path.isdir(folder), f"Folder '{folder}' does not exist.")
+        if consider_git:
+            self.assert_is_git_repository(folder)
+            files = self.get_not_git_ignored_files_of_folder(folder)
+        else:
+            files = self.__get_files_of_folder_outside_of_git_folders(folder)
         patterns: list[str] = []
         for pattern in excluded_patterns:
             pattern = pattern.replace("\\", "/").rstrip("/")
             patterns.append(pattern)
             if pattern.startswith("**/"):  # "**/" also stands for no folder at all
                 patterns.append(pattern[3:])
-        for file in self.get_not_git_ignored_files_of_folder(repository_folder):
+        for file in files:
             if not file.lower().endswith(".md") or os.path.islink(file):
                 continue
-            parts = Path(os.path.relpath(file, repository_folder)).parts
-            paths = [os.path.join(repository_folder, *parts[:length]) for length in range(1, len(parts)+1)]
-            if not any(GeneralUtilities.is_ignored_by_glob_pattern(repository_folder, path, patterns) for path in paths):
+            parts = Path(os.path.relpath(file, folder)).parts
+            paths = [os.path.join(folder, *parts[:length]) for length in range(1, len(parts)+1)]
+            if not any(GeneralUtilities.is_ignored_by_glob_pattern(folder, path, patterns) for path in paths):
                 self.format_markdown_file(file)
+
+    @GeneralUtilities.check_arguments
+    def __get_files_of_folder_outside_of_git_folders(self, folder: str) -> list[str]:
+        result: list[str] = []
+        for root, subfolders, files in os.walk(folder):
+            subfolders[:] = [subfolder for subfolder in subfolders if subfolder != ".git"]
+            result.extend(os.path.join(root, file) for file in files)
+        return result
 
     @GeneralUtilities.check_arguments
     def remove_trailing_linebreak(self, file: str) -> None:

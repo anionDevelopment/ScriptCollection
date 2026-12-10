@@ -11,6 +11,7 @@ Running it like that on the host is a security-risk, because it can access every
 The sandbox is what increases the security: inside the container the agent sees only:
 
 - the repository it should work in (mounted read-write),
+- the folders of the [build-environment](#build-environment), if it is enabled,
 - the [additional folders](#additional-folders) given with `-a` (mounted read-write),
 - what the used image contains,
 - what an optional [initialization-script](#initialization-scripts) sets up.
@@ -48,7 +49,7 @@ scrais -i
 | `--alloweddomain`                 | Domain of the [allowlist](#network-access). Can be given multiple times. If given at least once, it replaces the section `AllowedDomains` of the configuration-file completely. |
 | `--egressproxyimage`              | Squid-image of the egress-proxy, see [Network access](#network-access). Overrides the configuration-file.                                                                       |
 | `-d`, `--mountdockersocket`       | Mounts the docker-socket of the host into the container, see [Docker-socket](#docker-socket). Dangerous; can only be set via this argument and not in the configuration-file.   |
-| `-r`, `--repository`              | Repository whose [initialization-script](#initialization-scripts) is used. Defaults to the current working-directory.                                                           |
+| `-r`, `--repository`              | Repository which is checked, configured and mounted into the container. Defaults to the current working-directory.                                                              |
 | `-v`, `--verbose`                 | Enables verbose output.                                                                                                                                                         |
 
 Typical calls:
@@ -73,8 +74,7 @@ rem give the agent the build-environment of the host (for example a private NuGe
 scrais -i -b true
 ```
 
-> The repository which is mounted into the container is always the current working-directory.
-> `-r` only selects which entry of the initialization-scripts-file is used, so it is normally not given.
+> Without `-r` the repository which is mounted into the container is the current working-directory, which has to be the top-level-directory of the repository.
 
 ### Additional folders
 

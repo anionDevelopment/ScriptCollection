@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 from ..ScriptCollection.AgentStatusReporting.AgentStatus import AgentStatus
+from ..ScriptCollection.AgentStatusReporting.AgentStatusEventChannel import AgentStatusEventChannel
 from ..ScriptCollection.AgentStatusReporting.AgentStatusRelay import AgentStatusRelay
 from ..ScriptCollection.AgentStatusReporting.AgentStatusReporter import AgentStatusReporter
 from ..ScriptCollection.AgentStatusReporting.AgentStatusReportingSession import AgentStatusReportingSession
@@ -252,6 +253,22 @@ class HerdrAgentStatusReporterTests(unittest.TestCase):
 
 
 class AgentStatusReportingSessionTests(unittest.TestCase):
+
+    def test_agent_is_released_even_if_the_final_read_of_the_events_fails(self) -> None:
+        # arrange
+        relay = mock.Mock(spec=AgentStatusRelay)
+        relay.stop.side_effect = FileNotFoundError("events-file was deleted")
+        relay.has_reported.return_value = True
+        reporter = mock.Mock(spec=AgentStatusReporter)
+        channel = mock.Mock(spec=AgentStatusEventChannel)
+        session = AgentStatusReportingSession(channel, relay, reporter, False)
+
+        # act
+        session.stop()
+
+        # assert
+        reporter.release.assert_called_once_with()
+        channel.remove.assert_called_once_with()
 
     def test_is_not_created_outside_of_herdr(self) -> None:
         # act and assert

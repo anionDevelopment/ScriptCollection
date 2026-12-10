@@ -287,6 +287,7 @@ class TFCPS_MergeToStable_CLI:
     @staticmethod
     @GeneralUtilities.check_arguments
     def get_with_overwritable_defaults(file:str,default_loglevel:LogLevel=None,default_source_branch:str=None,default_additionalargumentsfile:str=None,default_target_branch:str=None,common_remote_name:str=None,build_repo_main_branch_name:str=None,reference_repo_main_branch_name:str=None,reference_remote_name:str=None,build_repo_remote_name:str=None,artifacts_target_folder:str=None,common_remote_url:str=None)->TFCPS_MergeToMain:
+        GeneralUtilities.reconfigure_standard_input_and_outputs()
         parser = argparse.ArgumentParser()
         verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
         parser.add_argument('-a', '--additionalargumentsfile', required=False, default=None)

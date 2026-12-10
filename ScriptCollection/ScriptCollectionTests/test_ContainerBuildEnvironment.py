@@ -179,7 +179,7 @@ class ContainerBuildEnvironmentTests(unittest.TestCase):
 
                 # assert
                 #the root-CA which is declared as file is mounted and is therefore not an environment-variable.
-                self.assertEqual({"MyRequiredVariable": "MyRequiredValue", "TrustedRootCA_MyInlineCA_ContentBase64": "bXlDZXJ0aWZpY2F0ZQ=="}, environment_variables)
+                self.assertEqual({"MyRequiredVariable": "MyRequiredValue", "TrustedRootCA_MyInlineCA_ContentBase64": "bXlDZXJ0aWZpY2F0ZQ==", "TZ": GeneralUtilities.get_posix_timezone_for_utc_offset(GeneralUtilities.get_now().utcoffset())}, environment_variables)
 
     def test_a_root_ca_name_which_is_declared_twice_is_rejected(self) -> None:
         # arrange

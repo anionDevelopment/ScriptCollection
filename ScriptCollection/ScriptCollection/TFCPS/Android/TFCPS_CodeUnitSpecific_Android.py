@@ -408,6 +408,7 @@ class TFCPS_CodeUnitSpecific_Android_CLI:
     @staticmethod
     @GeneralUtilities.check_arguments
     def parse(file: str) -> TFCPS_CodeUnitSpecific_Android_Functions:
+        GeneralUtilities.reconfigure_standard_input_and_outputs()
         parser = TFCPS_CodeUnitSpecific_Base_CLI.get_base_parser()
         #add custom parameter if desired
         args = parser.parse_args()
