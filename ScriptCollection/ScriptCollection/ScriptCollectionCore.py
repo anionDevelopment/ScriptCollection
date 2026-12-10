@@ -40,6 +40,7 @@ from .GeneralUtilities import GeneralUtilities,Platform
 from .ProgramRunnerBase import ProgramRunnerBase
 from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
+from .Markdown.MarkdownFormatter import MarkdownFormatter
 
 version = "5.1.0"
 __version__ = version
@@ -3065,7 +3066,7 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
 
     @GeneralUtilities.check_arguments
     def is_minor_branch(self, branch_name: str) -> bool:
-        return branch_name.startswith("feature/")
+        return branch_name.startswith("minor/")
 
     @GeneralUtilities.check_arguments
     def is_fix_branch(self, branch_name: str) -> bool:
@@ -3086,8 +3087,9 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         - On all other branches the version of the latest tag is returned as long as the current commit is tagged and the repository does not have uncommitted changes.
           If the current commit is not tagged or the repository has uncommitted changes then the version of the latest tag will be incremented depending on the name of the current branch:
           - Branches with the prefix "major/" increase the major-version and reset the minor- and the patch-version to 0.
-          - Branches with the prefix "feature/" increase the minor-version and reset the patch-version to 0.
-          - All other branches increase the patch-version.
+          - Branches with the prefix "minor/" increase the minor-version and reset the patch-version to 0.
+          - Branches with the prefix "fix/" or "other/" increase the patch-version.
+          - All other branches are not allowed. In this case an exception will be thrown.
         """
         self.assert_is_git_repository(repository_folder)
         if (self.git_repository_has_commits(repository_folder)):
@@ -3694,107 +3696,20 @@ TXDX
         """Formats the given markdown-file as described in format_markdown_content. The line-endings are normalized to LF."""
         encoding = "utf-8"
         content = GeneralUtilities.read_text_from_file(file, encoding)
-        GeneralUtilities.write_text_to_file(file, self.format_markdown_content(content), encoding)
+        GeneralUtilities.write_text_to_file(file, self.__format_markdown_content(content, f"{file}: "), encoding)
         self.normalize_invisible_characters(file)
 
     @GeneralUtilities.check_arguments
     def format_markdown_content(self, content: str) -> str:
-        """Formats the given markdown-content:
-        - Every heading ("# ...", "## ...", etc.) gets an empty line in front of it (except a heading in the first line).
-        - Every table gets the same width for all cells of a column, so the table is also readable as plain text.
-        - Several consecutive empty lines are reduced to one empty line.
-        Headings and tables inside of fenced code-blocks ("```" or "~~~") are not changed, because there they are not
-        markdown but for example comments of a shell-script. The result uses LF as line-ending."""
-        result = content.replace("\r\n", "\n").replace("\r", "\n")
-        result = self.__ensure_empty_line_before_markdown_headings(result)
-        result = self.__format_markdown_tables(result)
-        result = self.__remove_duplicated_empty_lines_in_markdown(result)
+        """Formats the given markdown-content as described in MarkdownFormatter.format and logs the warnings about it."""
+        return self.__format_markdown_content(content, "")
+
+    @GeneralUtilities.check_arguments
+    def __format_markdown_content(self, content: str, message_prefix: str) -> str:
+        result, warnings = MarkdownFormatter().format(content)
+        for warning in warnings:
+            self.log.log(message_prefix + warning, LogLevel.Warning)
         return result
-
-    @GeneralUtilities.check_arguments
-    def __remove_duplicated_empty_lines_in_markdown(self, content: str) -> str:
-        return re.sub(r"\n{3,}", "\n\n", content)
-
-    @GeneralUtilities.check_arguments
-    def __ensure_empty_line_before_markdown_headings(self, content: str) -> str:
-        result: list[str] = []
-        code_fence: str = None
-        for line in content.split("\n"):
-            code_fence = self.__get_markdown_code_fence_after_line(line, code_fence)
-            # The code-fence is None outside of a code-block; the line which opens a code-block is not a heading anyway.
-            is_heading = code_fence is None and re.match(r"^ {0,3}#{1,6}(\s|$)", line) is not None
-            if is_heading and len(result) > 0 and result[-1].strip() != "":
-                result.append("")
-            result.append(line)
-        return "\n".join(result)
-
-    @GeneralUtilities.check_arguments
-    def __format_markdown_tables(self, content: str) -> str:
-        result: list[str] = []
-        table_lines: list[str] = []
-        code_fence: str = None
-        for line in content.split("\n"):
-            code_fence = self.__get_markdown_code_fence_after_line(line, code_fence)
-            if code_fence is None and line.lstrip().startswith("|"):
-                table_lines.append(line)
-            else:
-                result += self.__format_markdown_table(table_lines)
-                table_lines = []
-                result.append(line)
-        result += self.__format_markdown_table(table_lines)
-        return "\n".join(result)
-
-    @GeneralUtilities.check_arguments
-    def __format_markdown_table(self, table_lines: list[str]) -> list[str]:
-        """Returns the given lines (which all start with "|") with the same width for all cells of a column. Lines which are
-        not a table (no separator-row like "| --- | :-: |" as second line) are returned unchanged."""
-        separator_cell_pattern = r":?-+:?"
-        rows: list[list[str]] = [self.__get_cells_of_markdown_table_row(line) for line in table_lines]
-        if len(rows) < 2 or not all(re.fullmatch(separator_cell_pattern, cell) is not None for cell in rows[1]):
-            return table_lines
-        amount_of_columns = max(len(row) for row in rows)
-        rows = [row+[""]*(amount_of_columns-len(row)) for row in rows]
-        # A separator-cell needs at least 3 characters (for example ":-:").
-        widths: list[int] = [max([3]+[len(row[column]) for index, row in enumerate(rows) if index != 1]) for column in range(amount_of_columns)]
-        indentation = table_lines[0][:len(table_lines[0])-len(table_lines[0].lstrip())]
-        result: list[str] = []
-        for index, row in enumerate(rows):
-            if index == 1:
-                cells = [self.__get_markdown_table_separator_cell(cell, widths[column]) for column, cell in enumerate(row)]
-            else:
-                cells = [cell.ljust(widths[column]) for column, cell in enumerate(row)]
-            result.append(f"{indentation}| {' | '.join(cells)} |")
-        return result
-
-    @GeneralUtilities.check_arguments
-    def __get_cells_of_markdown_table_row(self, line: str) -> list[str]:
-        row = line.strip()[1:]
-        # A trailing "|" ends the row, an escaped one ("\|") is part of the content of the last cell.
-        if row.endswith("|") and not row.endswith("\\|"):
-            row = row[:-1]
-        return [cell.strip() for cell in re.split(r"(?<!\\)\|", row)]
-
-    @GeneralUtilities.check_arguments
-    def __get_markdown_table_separator_cell(self, separator_cell: str, width: int) -> str:
-        # The colons define the alignment of the column and are kept.
-        left = ":" if separator_cell.startswith(":") else ""
-        right = ":" if separator_cell.endswith(":") else ""
-        return left+"-"*(width-len(left)-len(right))+right
-
-    @GeneralUtilities.check_arguments
-    def __get_markdown_code_fence_after_line(self, line: str, code_fence: str) -> str:
-        """Returns the fence ("```" or "~~~") of the code-block the following line is located in, or None if the following
-        line is not located in a code-block. 'code_fence' is the fence of the code-block 'line' is located in (None for no
-        code-block)."""
-        stripped_line = line.strip()
-        if code_fence is None:
-            for fence in ("```", "~~~"):
-                if stripped_line.startswith(fence):
-                    return fence
-            return None
-        if stripped_line.startswith(code_fence) and stripped_line.strip(code_fence[0]) == "":
-            return None
-        return code_fence
 
     @GeneralUtilities.check_arguments
     def normalize_invisible_characters(self, file: str) -> None:
@@ -3824,6 +3739,26 @@ TXDX
         for file in self.get_not_git_ignored_files_of_folder(folder):
             if file.endswith(dotted_file_extensions):
                 self.normalize_invisible_characters(file)
+
+    @GeneralUtilities.check_arguments
+    def format_markdown_files_in_repository(self, repository_folder: str, excluded_patterns: list[str]) -> None:
+        """Calls format_markdown_file for all not-git-ignored markdown-files inside 'repository_folder'. Files of
+        submodules and symbolic links are not formatted. A file is also not formatted if one of the glob-patterns
+        matches its path or the path of one of its folders. The patterns are relative to 'repository_folder'."""
+        GeneralUtilities.assert_condition(os.path.isdir(repository_folder), f"Folder '{repository_folder}' does not exist.")
+        patterns: list[str] = []
+        for pattern in excluded_patterns:
+            pattern = pattern.replace("\\", "/").rstrip("/")
+            patterns.append(pattern)
+            if pattern.startswith("**/"):  # "**/" also stands for no folder at all
+                patterns.append(pattern[3:])
+        for file in self.get_not_git_ignored_files_of_folder(repository_folder):
+            if not file.lower().endswith(".md") or os.path.islink(file):
+                continue
+            parts = Path(os.path.relpath(file, repository_folder)).parts
+            paths = [os.path.join(repository_folder, *parts[:length]) for length in range(1, len(parts)+1)]
+            if not any(GeneralUtilities.is_ignored_by_glob_pattern(repository_folder, path, patterns) for path in paths):
+                self.format_markdown_file(file)
 
     @GeneralUtilities.check_arguments
     def remove_trailing_linebreak(self, file: str) -> None:

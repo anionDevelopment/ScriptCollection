@@ -188,8 +188,17 @@ def OrganizeLinesInFile() -> int:
     ScriptCollectionCore().organize_lines_in_file(args.file, args.encoding, args.sort, args.remove_duplicated_lines, args.ignore_first_line, args.remove_empty_lines, list(args.ignored_start_character))
 
 
+def FormatMarkdownInFolder() -> int:
+    parser = argparse.ArgumentParser(description='Formats all not-git-ignored markdown-files of a repository as scformatmarkdownfile does. Files of submodules are not formatted.')
+    parser.add_argument('-r', '--repository', required=True, help='Repository-folder. Can be relative to the current working directory.')
+    parser.add_argument('-e', '--excludedpattern', action='append', default=[], help='Glob-pattern, relative to the repository-folder, of files or folders which should not be formatted. Can be specified multiple times. Example: --excludedpattern Other/Resources --excludedpattern "**/SKILL.md"')
+    args = parser.parse_args()
+    ScriptCollectionCore().format_markdown_files_in_repository(GeneralUtilities.resolve_relative_path(args.repository, os.getcwd()), args.excludedpattern)
+    return 0
+
+
 def FormatMarkdownFile() -> int:
-    parser = argparse.ArgumentParser(description='Formats a markdown-file: inserts an empty line in front of every heading, gives all cells of a column of a table the same width and reduces several consecutive empty lines to one empty line. Headings and tables inside of fenced code-blocks are not changed. The line-endings are normalized to LF.')
+    parser = argparse.ArgumentParser(description='Formats a markdown-file: inserts a space behind the marker of every list-item, ensures exactly one space behind quote-markers, trims the lines outside of code and quotes (the indentation of lists is kept), inserts an empty line in front of every heading, gives all cells of a column of a table the same width, reduces several consecutive empty lines to one empty line and moves the closing fence of a code-block to its own line. Apart from that, code-blocks and inline-code are not changed. The line-endings are normalized to LF.')
     parser.add_argument('-f','--file', help='Markdown-file which should be formatted. Can be relative to the current working directory.')
     args = parser.parse_args()
     ScriptCollectionCore().format_markdown_file(GeneralUtilities.resolve_relative_path(args.file, os.getcwd()))
