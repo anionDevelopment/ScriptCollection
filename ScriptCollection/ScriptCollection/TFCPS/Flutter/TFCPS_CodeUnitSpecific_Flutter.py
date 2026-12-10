@@ -487,7 +487,7 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
         then the package-folders are searched, so a codeunit which is its own package as well as one which
         contains the package in a subfolder are both linted without having to state which of the two it is."""
         codeunit_folder = self.get_codeunit_folder()
-        self._protected_sc.normalize_invisible_characters_of_files_in_folder(codeunit_folder, ["java","dart", "kt", "html"])
+        self._protected_sc.normalize_invisible_characters_of_files_in_folder(codeunit_folder, ["java","dart", "kt", "kts", "html","js","css","c","cc","cmake","lock","h","dart","swift"])
         package_folders: list[str] = [os.path.join(codeunit_folder, package_name)] if package_name is not None else self.__get_package_folders()
         for package_folder in package_folders:
             # The dependencies of every package which is analyzed have to be resolved first. "flutter analyze"

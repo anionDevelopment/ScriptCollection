@@ -190,10 +190,11 @@ def OrganizeLinesInFile() -> int:
 
 def FormatMarkdownInFolder() -> int:
     parser = argparse.ArgumentParser(description='Formats all not-git-ignored markdown-files of a repository as scformatmarkdownfile does. Files of submodules are not formatted.')
-    parser.add_argument('-r', '--repository', required=True, help='Repository-folder. Can be relative to the current working directory.')
+    parser.add_argument('-f', '--folder', required=False, help='Repository-folder. Can be relative to the current working directory.')
     parser.add_argument('-e', '--excludedpattern', action='append', default=[], help='Glob-pattern, relative to the repository-folder, of files or folders which should not be formatted. Can be specified multiple times. Example: --excludedpattern Other/Resources --excludedpattern "**/SKILL.md"')
     args = parser.parse_args()
-    ScriptCollectionCore().format_markdown_files_in_repository(GeneralUtilities.resolve_relative_path(args.repository, os.getcwd()), args.excludedpattern)
+    dir=GeneralUtilities.resolve_relative_path(args.folder, os.getcwd())
+    ScriptCollectionCore().format_markdown_files_in_repository(dir, args.excludedpattern)
     return 0
 
 
