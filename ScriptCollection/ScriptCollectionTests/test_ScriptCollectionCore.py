@@ -580,6 +580,42 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         sc.run_program_argsasarray("git", ["commit", "-m", "Initial commit"], folder)
         return sc.run_program_argsasarray("git", ["rev-parse", "HEAD"], folder)[1].strip()
 
+    def test_get_semver_version_increases_the_version_according_to_the_prefix_of_the_branch(self) -> None:
+        for branch_name, expected_version in (("major/next", "2.0.0"), ("minor/next", "1.3.0"), ("fix/next", "1.2.4"), ("other/next", "1.2.4")):
+            with self.subTest(branch_name=branch_name):
+                # arrange
+                folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
+                try:
+                    sc = ScriptCollectionCore()
+                    self.__create_git_repository_with_one_commit(folder)
+                    sc.run_program_argsasarray("git", ["tag", "v1.2.3"], folder)
+                    sc.run_program_argsasarray("git", ["checkout", "-b", branch_name], folder)
+                    GeneralUtilities.ensure_file_exists(os.path.join(folder, "UncommittedFile.txt"))
+
+                    # act
+                    actual_version = sc.get_semver_version(folder)
+
+                    # assert
+                    assert expected_version == actual_version
+                finally:
+                    GeneralUtilities.ensure_directory_does_not_exist(folder)
+
+    def test_get_semver_version_throws_exception_when_the_prefix_of_the_branch_is_not_allowed(self) -> None:
+        # arrange
+        folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
+        try:
+            sc = ScriptCollectionCore()
+            self.__create_git_repository_with_one_commit(folder)
+            sc.run_program_argsasarray("git", ["tag", "v1.2.3"], folder)
+            sc.run_program_argsasarray("git", ["checkout", "-b", "feature/next"], folder)
+            GeneralUtilities.ensure_file_exists(os.path.join(folder, "UncommittedFile.txt"))
+
+            # act & assert
+            with self.assertRaises(ValueError):
+                sc.get_semver_version(folder)
+        finally:
+            GeneralUtilities.ensure_directory_does_not_exist(folder)
+
     def test_ensure_branch_is_checked_out_checks_out_the_branch_of_the_pipeline_when_the_repository_is_in_a_detached_head_state(self) -> None:
         # arrange
         folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
@@ -1201,6 +1237,250 @@ class ScriptCollectionCoreTests(unittest.TestCase):
 
         # assert
         self.assertEqual(content, result)
+
+    def test_format_markdown_content_adds_space_behind_bullet_list_markers(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("-a\n  *b\n    +c\n- d\n-[ ] task\n-`code`\n-**bold**\n")
+
+        # assert
+        self.assertEqual("- a\n  * b\n    + c\n- d\n- [ ] task\n- `code`\n- **bold**\n", result)
+
+    def test_format_markdown_content_adds_space_behind_numbered_list_markers(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("1.a\n2)b\n10.c\n3. d\n")
+
+        # assert
+        self.assertEqual("1. a\n2) b\n10. c\n3. d\n", result)
+
+    def test_format_markdown_content_does_not_treat_other_content_as_list_item(self) -> None:
+        # arrange
+        content = "**bold**\n*emphasized* text\n***\n---\n-5 degrees\n-.5\n--flag\n-> arrow\n+49 123\n*.txt\n1.5 meters\n2026.12.10\n#1.a\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_list_markers_in_code_blocks(self) -> None:
+        # arrange
+        content = "```\n-a\n1.b\n```\n~~~\n*c\n~~~\n- ```\n  -d\n  ```\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_list_markers_in_indented_code_blocks(self) -> None:
+        # arrange
+        content = "Text\n\n    -a\n    1.b\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_inline_code_over_several_lines(self) -> None:
+        # arrange
+        content = "Run `command\n-a\n#b\n1.c` now.\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_inline_code_in_tables(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("|a|b|\n|-|-|\n|`x || y`|``  ` |  ``|\n")
+
+        # assert
+        self.assertEqual("| a        | b           |\n| -------- | ----------- |\n| `x || y` | ``  ` |  `` |\n", result)
+
+    def test_format_markdown_content_keeps_empty_lines_in_code_blocks(self) -> None:
+        # arrange
+        content = "```\na\n\n\n\nb\n```\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_close_code_block_with_shorter_fence(self) -> None:
+        # arrange
+        content = "````\n```\n-a\n```\n````\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_moves_appended_closing_fence_to_own_line(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("```\ncode\ncode```\n-a\n")
+
+        # assert
+        self.assertEqual("```\ncode\ncode\n```\n- a\n", result)
+
+    def test_format_markdown_content_indents_moved_closing_fence_like_the_opening_fence(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("- ~~~bash\n  code~~~\n")
+
+        # assert
+        self.assertEqual("- ~~~bash\n  code\n  ~~~\n", result)
+
+    def test_format_markdown_content_keeps_backticks_which_belong_to_the_code(self) -> None:
+        # arrange
+        content = "```\na ```b```\n```\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_treat_inline_code_with_three_backticks_as_code_block(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("```a```\n-b\n")
+
+        # assert
+        self.assertEqual("```a```\n- b\n", result)
+
+    def test_format_markdown_content_adds_space_behind_quote_markers(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content(">a\n>>b\n> >c\n  >d\n>`e`\n")
+
+        # assert
+        self.assertEqual("> a\n>> b\n> > c\n  > d\n> `e`\n", result)
+
+    def test_format_markdown_content_reduces_spaces_behind_quote_markers_to_one(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content(">   a\n>\tb\n>  # c\n>   \n>\n")
+
+        # assert
+        self.assertEqual("> a\n> b\n> # c\n>\n>\n", result)
+
+    def test_format_markdown_content_keeps_nesting_of_lists_in_quotes(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content(">- a\n>   - b\n>   c\n>\n> d\n\n>   - e\n>   - f\n>     - g\n")
+
+        # assert
+        self.assertEqual("> - a\n>   - b\n>   c\n>\n> d\n\n> - e\n> - f\n>   - g\n", result)
+
+    def test_format_markdown_content_keeps_indented_code_blocks_in_quotes(self) -> None:
+        # arrange
+        content = "> a\n>\n>     b\n>      c\n\n    >d\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_code_blocks_in_quotes(self) -> None:
+        # arrange
+        content = "> ```\n>a\n>   b\n> -c\n> ```\n>~~~\n>>d\n>~~~\n```\n>e\n```\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_inline_code_over_several_quote_lines(self) -> None:
+        # arrange
+        content = "> `a\n>   b` c\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_moves_appended_closing_fence_in_quote_to_own_line(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content(">```\n>code```\n>d\n")
+
+        # assert
+        self.assertEqual(">```\n>code\n>```\n> d\n", result)
+
+    def test_format_markdown_content_ends_code_block_with_end_of_quote(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("> ```\n> a\n\n-b\n")
+
+        # assert
+        self.assertEqual("> ```\n> a\n\n- b\n", result)
+
+    def test_format_markdown_content_trims_lines_of_continuous_text(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("  a  \n\tb\t\n  # c  \n\n d\n    e\n")
+
+        # assert
+        self.assertEqual("a\nb\n\n# c\n\nd\ne\n", result)
+
+    def test_format_markdown_content_removes_duplicated_empty_lines_after_trimming(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("a\n  \n\t\n \nb\n")
+
+        # assert
+        self.assertEqual("a\n\nb\n", result)
+
+    def test_format_markdown_content_keeps_indentation_of_lists_when_trimming(self) -> None:
+        # act
+        result = ScriptCollectionCore().format_markdown_content("- a  \n  - b \nlazy \n    - c\n\n  d  \n\n e \n")
+
+        # assert
+        self.assertEqual("- a\n  - b\nlazy\n    - c\n\n  d\n\ne\n", result)
+
+    def test_format_markdown_content_does_not_trim_code_and_quotes(self) -> None:
+        # arrange
+        content = "```\n  a  \n   \n\n\n```\n\n    b  \n  \n\n\n    c  \n\n> d  \n  > e  \n`f  \n  g` h\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_does_not_change_front_matter_and_pre_blocks(self) -> None:
+        # arrange
+        content = "---\ndescription: |\n  a  \n\n\n  b\ntags:\n-c\n---\n\n<pre>\n  d  \n-e\n</pre>\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_removes_empty_list_items_before_duplicated_empty_lines(self) -> None:
+        content = "- a\n- \n*\n1.\n- b\n\n-\n\nc\n"
+        result = ScriptCollectionCore().format_markdown_content(content)
+        assert result == "- a\n- b\n\nc\n"
+
+    def test_format_markdown_content_removes_empty_list_items_in_quotes(self) -> None:
+        result = ScriptCollectionCore().format_markdown_content("> - a\n> -\n> - b\n")
+        assert result == "> - a\n> - b\n"
+
+    def test_format_markdown_content_keeps_lines_which_only_look_like_empty_list_items(self) -> None:
+        content = "Title\n-\n\nsince\n2026.\n\n-\n  content\n\n- parent\n-\n  - child\n\n```sh\n-\n```\n"
+        result = ScriptCollectionCore().format_markdown_content(content)
+        assert result == content
+
+    def test_format_markdown_content_removes_whitespace_from_opening_fences(self) -> None:
+        content = "``` sh \na  \n```\n\n- ```\u200bsome trash\n  b\n  ```\n\n    ``` c\n"
+        result = ScriptCollectionCore().format_markdown_content(content)
+        assert result == "```sh\na  \n```\n\n- ```sometrash\n  b\n  ```\n\n    ``` c\n"
+
+    def test_format_markdown_content_warns_about_code_blocks_without_language_and_empty_quotes(self) -> None:
+        sc = ScriptCollectionCore()
+        content = "``` \n>\n```\n\n>\n> \n\n> a\n>\n\n```sh\n```\n"
+        with patch.object(sc.log, "log") as log:
+            sc.format_markdown_content(content)
+        assert [call.args[0] for call in log.call_args_list] == ["Line 1: The code-block has no programming-language.", "Line 5: The quote is empty."]
 
     def test_format_markdown_file_normalizes_line_endings_and_formats_content(self) -> None:
         # arrange
@@ -1878,6 +2158,33 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 sc.push_nuget_build_artifact(nupkg_file, "MySource")
                 # assert
                 self.assertNotIn("--api-key", run_program_argsasarray.call_args.args[1])
+
+    def test_format_markdown_files_in_repository_formats_only_not_ignored_and_not_excluded_markdown_files(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            sc = ScriptCollectionCore()
+            sc.run_program_argsasarray("git", ["init"], folder)
+            GeneralUtilities.write_text_to_file(os.path.join(folder, ".gitignore"), "Ignored.md\n", self.encoding)
+            formatted = ["File.md", "Sub/File.MD", "Sub/Other/Keep.md"]
+            unchanged = ["File.txt", "Ignored.md", "Excluded/File.md", "Sub/Excluded/Deeper/File.md", "Sub/Skipped.md", "Skipped.md"]
+            for file in formatted+unchanged:
+                path = os.path.join(folder, file)
+                GeneralUtilities.ensure_directory_exists(os.path.dirname(path))
+                GeneralUtilities.write_text_to_file(path, "-a\n", self.encoding)
+
+            # act
+            sc.format_markdown_files_in_repository(folder, ["Excluded/", "Sub/Excluded", "**/Skipped.md"])
+
+            # assert
+            for file in formatted:
+                self.assertEqual("- a\n", GeneralUtilities.read_text_from_file(os.path.join(folder, file), self.encoding), file)
+            for file in unchanged:
+                self.assertEqual("-a\n", GeneralUtilities.read_text_from_file(os.path.join(folder, file), self.encoding), file)
+
+    def test_format_markdown_files_in_repository_fails_if_folder_does_not_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):
+                ScriptCollectionCore().format_markdown_files_in_repository(os.path.join(folder, "Missing"), [])
 
     def test_normalize_invisible_characters_of_files_in_folder_lists_the_files_only_once_and_normalizes_only_matching_files(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

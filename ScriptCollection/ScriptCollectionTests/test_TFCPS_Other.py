@@ -857,7 +857,7 @@ items:
 
                 # act
                 folders: tuple[str, str] = build_codeunits._TFCPS_CodeUnit_BuildCodeUnits__get_folders_inside_container(repository)
-                arguments: list[str] = build_codeunits._TFCPS_CodeUnit_BuildCodeUnits__get_base_mount_arguments(repository, folders[0])
+                arguments: list[str] = build_codeunits._TFCPS_CodeUnit_BuildCodeUnits__get_base_mount_arguments(repository, folders[0], folders[1])
 
                 # assert
                 self.assertEqual(f"/Workspace/Project/{os.path.basename(repository)}", folders[0])
@@ -873,7 +873,7 @@ items:
 
                 # act
                 folders: tuple[str, str] = build_codeunits._TFCPS_CodeUnit_BuildCodeUnits__get_folders_inside_container(repository)
-                arguments: list[str] = build_codeunits._TFCPS_CodeUnit_BuildCodeUnits__get_base_mount_arguments(repository, folders[0])
+                arguments: list[str] = build_codeunits._TFCPS_CodeUnit_BuildCodeUnits__get_base_mount_arguments(repository, folders[0], folders[1])
 
                 # assert
                 self.assertEqual(os.path.normpath(repository).replace(os.sep, "/"), folders[1])
