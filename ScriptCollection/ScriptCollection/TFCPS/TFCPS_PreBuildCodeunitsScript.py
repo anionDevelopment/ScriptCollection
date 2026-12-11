@@ -38,6 +38,7 @@ class TFCPS_PreBuildCodeunitsScript_CLI():
     @staticmethod
     @GeneralUtilities.check_arguments
     def parse(script_file:str)->argparse.ArgumentParser:
+        GeneralUtilities.reconfigure_standard_input_and_outputs()
         parser = argparse.ArgumentParser()
         verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
         parser.add_argument('-e', '--targetenvironmenttype', required=False, default="QualityCheck")

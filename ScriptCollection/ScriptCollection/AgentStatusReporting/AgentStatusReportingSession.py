@@ -62,12 +62,15 @@ class AgentStatusReportingSession:
     def __finish(self) -> None:
         try:
             self.__relay.stop()
-            if self.__relay.has_reported():
-                self.__reporter.release()
-            else:
-                AgentStatusReportingSession.__write_verbose_message(self.__verbose, f"No agent-status was received. An image only reports the status if it contains '{AgentStatusEventChannel.status_helper}'.")
         finally:
-            self.__channel.remove()
+            # The container can delete the events-file, so the final read can fail. The agent is released nevertheless.
+            try:
+                if self.__relay.has_reported():
+                    self.__reporter.release()
+                else:
+                    AgentStatusReportingSession.__write_verbose_message(self.__verbose, f"No agent-status was received. An image only reports the status if it contains '{AgentStatusEventChannel.status_helper}'.")
+            finally:
+                self.__channel.remove()
 
     @staticmethod
     @GeneralUtilities.check_arguments

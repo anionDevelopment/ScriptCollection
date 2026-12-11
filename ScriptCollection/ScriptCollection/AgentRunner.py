@@ -151,7 +151,8 @@ class AgentRunner:
         # If a value is neither set in configuration_overrides nor in the configuration-file, an error is raised.
         section = "AgentSandboxConfiguration"
         agent_sandbox_configuration_file = os.path.join(repository, ".ScriptCollection", "AgentSandboxConfiguration.ini")
-        config_parser = configparser.ConfigParser()
+        # Only "=" separates a key from its value: with ":" an entry like "example.com:8443" would silently be read as "example.com" instead of being rejected.
+        config_parser = configparser.ConfigParser(delimiters=("=",))
         if os.path.isfile(agent_sandbox_configuration_file):
             config_parser.read(agent_sandbox_configuration_file, encoding="utf-8")
         agentRunnerConfiguration: AgentRunnerConfiguration = AgentRunnerConfiguration()

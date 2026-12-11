@@ -1,6 +1,7 @@
 import re
 from ..GeneralUtilities import GeneralUtilities
 from .MarkdownCodeFenceFormatter import MarkdownCodeFenceFormatter
+from .MarkdownCommentDetector import MarkdownCommentDetector
 from .MarkdownEmptyListItemRemover import MarkdownEmptyListItemRemover
 from .MarkdownLine import MarkdownLine
 from .MarkdownQuoteFormatter import MarkdownQuoteFormatter
@@ -18,7 +19,7 @@ class MarkdownFormatter:
     __opening_fence_pattern = re.compile(r"^(?P<prefix>[ \t]*(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)*)(?P<fence>`{3,}(?=[^`]*$)|~{3,})")
     __quote_prefix_pattern = re.compile(r"^(?:" + MarkdownQuoteFormatter.quote_markers_pattern + r")?")
     __code_span_pattern = re.compile(r"(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.DOTALL)
-    __table_row_token_pattern = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\\.|(?P<separator>\|)")
+    __table_row_token_pattern = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--.*?-->|\\.|(?P<separator>\|)")
     __list_item_pattern = re.compile(r"^(?P<indentation>[ \t]*)(?P<marker>[-+*]|\d{1,9}[.)])(?P<text>[^ \t].*)$")
     __properly_written_list_item_pattern = re.compile(r"^[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t]")
 
@@ -39,8 +40,10 @@ class MarkdownFormatter:
         - The line of the opening fence of a code-block does not contain whitespace behind the fence.
         - The closing fence of a code-block gets its own line.
         Apart from the last two rules, code-snippets (fenced code-blocks and inline-code) are not changed, because there the
-        content is not markdown. The same applies to a YAML-front-matter and to "<pre>"-blocks. The result uses LF as
-        line-ending."""
+        content is not markdown. The same applies to a YAML-front-matter, to "<pre>"-blocks and to the content of comments
+        ("<!-- ... -->"). A line which begins with a comment is not changed at all.
+        The result always uses LF as line-ending, also in code and comments, because this is not considered as
+        formatting."""
         normalized_content = content.replace("\r\n", "\n").replace("\r", "\n")
         ends_with_newline = normalized_content.endswith("\n")
         lines = self.__parse(normalized_content.removesuffix("\n"))
@@ -61,17 +64,35 @@ class MarkdownFormatter:
 
     @GeneralUtilities.check_arguments
     def __parse(self, content: str) -> list[MarkdownLine]:
-        """Splits the content into lines, marks the lines of fenced code-blocks (including the fences) as code and moves
-        closing fences to their own line. A code-block can be located inside of a quote."""
+        """Splits the content into lines, marks the lines of fenced code-blocks (including the fences) and of comments as
+        code and moves closing fences to their own line. A code-block or comment can be located inside of a quote."""
         result: list[MarkdownLine] = []
         fence: str = None  # fence of the code-block the current line is located in, None outside of a code-block
         closing_fence_prefix: str = None  # quote-markers and indentation of the closing fence
         quote_depth = 0  # amount of quote-markers in front of the code-block
         is_in_pre_block = False
+        comment_detector = MarkdownCommentDetector()
+        is_in_comment = False
+        is_in_comment_block = False  # whether the current comment is the begin of its line
+        comment_quote_depth = 0  # amount of quote-markers in front of the current comment
         all_lines = content.split("\n")
         front_matter_length = self.__get_front_matter_length(all_lines)
         result += [MarkdownLine(line, True) for line in all_lines[:front_matter_length]]
-        for line in all_lines[front_matter_length:]:
+        index_of_last_comment_end = max((index for index, line in enumerate(all_lines) if "-->" in line), default=-1)
+        for index, line in enumerate(all_lines[front_matter_length:], front_matter_length):
+            is_closed_later = index < index_of_last_comment_end
+            if is_in_comment:
+                quote_depth_of_line = self.__quote_prefix_pattern.match(line).group().count(">")
+                if is_in_comment_block and quote_depth_of_line < comment_quote_depth:
+                    is_in_comment = False  # the end of a quote also ends the comment-blocks inside of it
+                else:
+                    comment_line = MarkdownLine(line, True)
+                    comment_line.is_comment_continuation = True
+                    comment_line.quote_depth = min(quote_depth_of_line, comment_quote_depth)
+                    is_in_comment = comment_detector.is_comment_open_at_end(line, True, is_closed_later)
+                    comment_line.ends_in_code = is_in_comment
+                    result.append(comment_line)
+                    continue
             if fence is None and (is_in_pre_block or re.match(r"^[ \t]*<pre[\s>]", line + " ", re.IGNORECASE) is not None):
                 result.append(MarkdownLine(line, True))
                 is_in_pre_block = "</pre>" not in line.lower()
@@ -90,6 +111,12 @@ class MarkdownFormatter:
                 parsed_line = MarkdownLine(line, opening_fence is not None)
                 parsed_line.quote_depth = quote_prefix.count(">")
                 parsed_line.info_string_start = info_string_start
+                if opening_fence is None:
+                    is_in_comment = comment_detector.is_comment_open_at_end(line, False, is_closed_later)
+                    is_in_comment_block = comment_detector.starts_with_comment(line)
+                    comment_quote_depth = parsed_line.quote_depth
+                    parsed_line.is_code = is_in_comment_block
+                    parsed_line.ends_in_code = is_in_comment
                 result.append(parsed_line)
                 continue
             # Further ">" belong to the code.
@@ -163,7 +190,7 @@ class MarkdownFormatter:
             end_of_line = start_of_line+len(line.text)
             if any(start < start_of_line < end for start, end in code_spans):
                 line.is_code = True
-            line.ends_in_code = any(start < end_of_line < end for start, end in code_spans)
+            line.ends_in_code = line.ends_in_code or any(start < end_of_line < end for start, end in code_spans)
             start_of_line += len(line.text)+1
 
     @GeneralUtilities.check_arguments
@@ -171,6 +198,9 @@ class MarkdownFormatter:
         is_in_list = False
         is_after_empty_line = True  # the begin of the content separates blocks like an empty line
         for line in lines:
+            if line.is_comment_continuation:  # the content of a comment does not start or end a list
+                line.is_in_list = is_in_list
+                continue
             # A line which is indented by less than 2 characters ends a list, except it continues a paragraph of the list.
             if line.text.strip() != "" and not line.text.startswith(("  ", "\t")) and (is_after_empty_line or self.__is_heading(line.text) or line.is_code):
                 is_in_list = False
@@ -219,7 +249,7 @@ class MarkdownFormatter:
         result: list[MarkdownLine] = []
         table_lines: list[str] = []
         for line in lines:
-            if not line.is_code and line.text.lstrip().startswith("|"):
+            if not line.is_code and not line.ends_in_code and line.text.lstrip().startswith("|"):
                 table_lines.append(line.text)
             else:
                 result += [MarkdownLine(text, False) for text in self.__format_table(table_lines)]

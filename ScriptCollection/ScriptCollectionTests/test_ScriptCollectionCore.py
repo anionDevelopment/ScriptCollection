@@ -581,7 +581,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         return sc.run_program_argsasarray("git", ["rev-parse", "HEAD"], folder)[1].strip()
 
     def test_get_semver_version_increases_the_version_according_to_the_prefix_of_the_branch(self) -> None:
-        for branch_name, expected_version in (("major/next", "2.0.0"), ("minor/next", "1.3.0"), ("fix/next", "1.2.4"), ("other/next", "1.2.4")):
+        for branch_name, expected_version in (("major/next", "2.0.0"), ("epic/next", "2.0.0"), ("minor/next", "1.3.0"), ("feature/next", "1.3.0"), ("fix/next", "1.2.4"), ("other/next", "1.2.4")):
             with self.subTest(branch_name=branch_name):
                 # arrange
                 folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
@@ -607,7 +607,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
             sc = ScriptCollectionCore()
             self.__create_git_repository_with_one_commit(folder)
             sc.run_program_argsasarray("git", ["tag", "v1.2.3"], folder)
-            sc.run_program_argsasarray("git", ["checkout", "-b", "feature/next"], folder)
+            sc.run_program_argsasarray("git", ["checkout", "-b", "release/next"], folder)
             GeneralUtilities.ensure_file_exists(os.path.join(folder, "UncommittedFile.txt"))
 
             # act & assert
@@ -1456,6 +1456,41 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         # assert
         self.assertEqual(content, result)
 
+    def test_format_markdown_content_does_not_change_comments(self) -> None:
+        # arrange
+        content = "<!-- some comment -->\n\n<!--\n  a  \n\n\n-b\n# c\n|d|e|\n|-|-|\n```\n>f\n-->\n\ntext <!-- g  \n\n\n-h -->\n\n> <!--\n>i\n> -->\n\n  <!-- never closed\n\n\n-j  \n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual(content, result)
+
+    def test_format_markdown_content_formats_content_around_comments(self) -> None:
+        # arrange
+        content = "<!--\na\n-->\n-b\n`<!--`\n-c\n- e <!--\nf\n-->\n\n  g  \n|h|<!-- i|j -->|\n|-|-|\n\ntext <!-- never closed\n-d\n"
+
+        # act
+        result = ScriptCollectionCore().format_markdown_content(content)
+
+        # assert
+        self.assertEqual("<!--\na\n-->\n- b\n`<!--`\n- c\n- e <!--\nf\n-->\n\n  g\n| h   | <!-- i|j --> |\n| --- | ------------ |\n\ntext <!-- never closed\n- d\n", result)
+
+    def test_format_markdown_file_uses_lf_in_comments_and_code(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        file = os.path.join(tempfile.gettempdir(), str(uuid.uuid4())+".md")
+        GeneralUtilities.write_text_to_file(file, "<!--\r\n-a  \r-->\r\n```sh\r\nb\r\n```\r\n", self.encoding)
+
+        try:
+            # act
+            sc.format_markdown_file(file)
+
+            # assert
+            self.assertEqual(b"<!--\n-a  \n-->\n```sh\nb\n```\n", GeneralUtilities.read_binary_from_file(file))
+        finally:
+            GeneralUtilities.ensure_file_does_not_exist(file)
+
     def test_format_markdown_content_removes_empty_list_items_before_duplicated_empty_lines(self) -> None:
         content = "- a\n- \n*\n1.\n- b\n\n-\n\nc\n"
         result = ScriptCollectionCore().format_markdown_content(content)
@@ -2159,7 +2194,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 # assert
                 self.assertNotIn("--api-key", run_program_argsasarray.call_args.args[1])
 
-    def test_format_markdown_files_in_repository_formats_only_not_ignored_and_not_excluded_markdown_files(self) -> None:
+    def test_format_markdown_files_in_folder_with_consider_git_formats_only_not_ignored_and_not_excluded_markdown_files(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             # arrange
             sc = ScriptCollectionCore()
@@ -2173,7 +2208,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 GeneralUtilities.write_text_to_file(path, "-a\n", self.encoding)
 
             # act
-            sc.format_markdown_files_in_repository(folder, ["Excluded/", "Sub/Excluded", "**/Skipped.md"])
+            sc.format_markdown_files_in_folder(folder, ["Excluded/", "Sub/Excluded", "**/Skipped.md"], True)
 
             # assert
             for file in formatted:
@@ -2181,10 +2216,41 @@ class ScriptCollectionCoreTests(unittest.TestCase):
             for file in unchanged:
                 self.assertEqual("-a\n", GeneralUtilities.read_text_from_file(os.path.join(folder, file), self.encoding), file)
 
-    def test_format_markdown_files_in_repository_fails_if_folder_does_not_exist(self) -> None:
+    def test_format_markdown_files_in_folder_without_consider_git_formats_also_ignored_files_without_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            formatted = ["File.md", "Ignored.md", "Sub/File.MD"]
+            unchanged = ["File.txt", ".git/File.md", "Excluded/File.md"]
+            GeneralUtilities.write_text_to_file(os.path.join(folder, ".gitignore"), "Ignored.md\n", self.encoding)
+            for file in formatted+unchanged:
+                path = os.path.join(folder, file)
+                GeneralUtilities.ensure_directory_exists(os.path.dirname(path))
+                GeneralUtilities.write_text_to_file(path, "-a\n", self.encoding)
+
+            # act
+            ScriptCollectionCore().format_markdown_files_in_folder(folder, ["Excluded"], False)
+
+            # assert
+            for file in formatted:
+                self.assertEqual("- a\n", GeneralUtilities.read_text_from_file(os.path.join(folder, file), self.encoding), file)
+            for file in unchanged:
+                self.assertEqual("-a\n", GeneralUtilities.read_text_from_file(os.path.join(folder, file), self.encoding), file)
+
+    def test_format_markdown_files_in_folder_with_consider_git_fails_if_folder_is_not_a_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            file = os.path.join(folder, "File.md")
+            GeneralUtilities.write_text_to_file(file, "-a\n", self.encoding)
+
+            # act and assert
+            with self.assertRaises(ValueError):
+                ScriptCollectionCore().format_markdown_files_in_folder(folder, [], True)
+            self.assertEqual("-a\n", GeneralUtilities.read_text_from_file(file, self.encoding))
+
+    def test_format_markdown_files_in_folder_fails_if_folder_does_not_exist(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaises(ValueError):
-                ScriptCollectionCore().format_markdown_files_in_repository(os.path.join(folder, "Missing"), [])
+                ScriptCollectionCore().format_markdown_files_in_folder(os.path.join(folder, "Missing"), [], False)
 
     def test_normalize_invisible_characters_of_files_in_folder_lists_the_files_only_once_and_normalizes_only_matching_files(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

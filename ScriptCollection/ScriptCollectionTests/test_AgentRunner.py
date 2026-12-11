@@ -10,6 +10,7 @@ from ..ScriptCollection.AgentRunner import AgentRunner, AgentRunnerConfiguration
 from ..ScriptCollection.AgentStatusReporting.AgentStatusEventChannel import AgentStatusEventChannel
 from ..ScriptCollection.AgentStatusReporting.HerdrAgentStatusReporter import HerdrAgentStatusReporter
 from ..ScriptCollection.Executables import RunAgentInSandbox
+from ..ScriptCollection.GeneralUtilities import GeneralUtilities
 from ..ScriptCollection.TFCPS.ContainerBuildEnvironment import ContainerMount
 from ..ScriptCollection.AgentSandboxNetwork.SandboxNetworkConfiguration import SandboxNetworkConfiguration
 
@@ -131,7 +132,8 @@ class AgentRunnerTests(unittest.TestCase):
             raise SystemExit(0)
 
         # act
-        with mock.patch.object(argparse.ArgumentParser, "parse_args", capture_parser):
+        # The streams of the testrunner must not be changed, and under pytest standard-input can not be changed at all.
+        with mock.patch.object(argparse.ArgumentParser, "parse_args", capture_parser), mock.patch.object(GeneralUtilities, "reconfigure_standard_input_and_outputs"):
             with self.assertRaises(SystemExit):
                 RunAgentInSandbox()
 
@@ -299,6 +301,15 @@ class AgentRunnerTests(unittest.TestCase):
         # assert
         self.assertEqual(["a.example.com", ".example.org"], configuration.allowed_domains)
         self.assertEqual("example/squid:v1.0.0", configuration.egress_proxy_image)
+
+    def test_allowlist_entry_with_a_colon_is_read_completely_so_that_it_can_be_rejected(self) -> None:
+        for entry in ("example.com:8443", "https://example.com"):
+            with self.subTest(entry=entry):
+                # act
+                configuration = self.__load_configuration(f"[AllowedDomains]\n{entry} =\n", None)
+
+                # assert
+                self.assertEqual([entry], configuration.allowed_domains)
 
     def test_domain_which_is_listed_twice_in_the_configuration_file_is_rejected(self) -> None:
         # act and assert

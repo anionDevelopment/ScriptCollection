@@ -24,6 +24,7 @@ from .EncryptedContainerInRepository import EncryptedContainerInRepository
 
 
 def RunAgentInSandbox() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='scrais ("rais" stands for "run agent in sandbox") runs an AI-coding-agent (for example the claude-CLI) interactively in a sandboxed environment.')
     parser.add_argument('-p','--prompt',default=None,required=False, help='Prompt-string which should be passed to the agent.')
     parser.add_argument('-r','--repository',default=None, required=False, help='Repository which should be worked in.')
@@ -60,6 +61,7 @@ def RunAgentInSandbox() -> int:
 
 
 def FilenameObfuscator() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description=''''Obfuscates the names of all files in the given folder.
 Caution: This script can cause harm if you pass a wrong inputfolder-argument.''')
 
@@ -74,6 +76,7 @@ Caution: This script can cause harm if you pass a wrong inputfolder-argument.'''
 
 
 def CreateISOFileWithObfuscatedFiles() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='''Creates an iso file with the files in the given folder and changes their names and hash-values.
 This script does not process subfolders transitively.''')
 
@@ -89,6 +92,7 @@ This script does not process subfolders transitively.''')
 
 
 def ChangeHashOfProgram() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Changes the hash-value of arbitrary files by appending data at the end of the file.')
     parser.add_argument('--inputfile', help='Specifies the script/executable-file whose hash-value should be changed', required=True)
     args = parser.parse_args()
@@ -97,6 +101,7 @@ def ChangeHashOfProgram() -> int:
 
 
 def CalculateBitcoinBlockHash() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Calculates the Hash of the header of a bitcoin-block.')
     parser.add_argument('--version', help='Block-version', required=True)
     parser.add_argument('--previousblockhash', help='Hash-value of the previous block', required=True)
@@ -113,6 +118,7 @@ def CalculateBitcoinBlockHash() -> int:
 
 def Show2FAAsQRCode():
 
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="""Always when you use 2-factor-authentication you have the problem:
 Where to backup the secret-key so that it is easy to re-setup them when you have a new phone?
 Using this script is a solution. Always when you setup a 2fa you copy and store the secret in a csv-file.
@@ -136,6 +142,7 @@ Hints:
 
 
 def SearchInFiles() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='''Searches for the given searchstrings in the content of all files in the given folder.
 This program prints all files where the given searchstring was found to the console''')
 
@@ -148,6 +155,7 @@ This program prints all files where the given searchstring was found to the cons
 
 
 def ReplaceSubstringsInFilenames() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Replaces certain substrings in filenames. This program requires "pip install Send2Trash" in certain cases.')
 
     parser.add_argument('folder', help='Folder where the files are stored which should be renamed')
@@ -163,6 +171,7 @@ def ReplaceSubstringsInFilenames() -> int:
 
 
 def GenerateSnkFiles() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Generate multiple .snk-files')
     parser.add_argument('outputfolder', help='Folder where the files are stored which should be hashed')
     parser.add_argument('--keysize', default='4096')
@@ -174,6 +183,7 @@ def GenerateSnkFiles() -> int:
 
 
 def OrganizeLinesInFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Processes the lines of a file with the given commands')
 
     parser.add_argument('file', help='File which should be transformed')
@@ -189,15 +199,19 @@ def OrganizeLinesInFile() -> int:
 
 
 def FormatMarkdownInFolder() -> int:
-    parser = argparse.ArgumentParser(description='Formats all not-git-ignored markdown-files of a repository as scformatmarkdownfile does. Files of submodules are not formatted.')
-    parser.add_argument('-r', '--repository', required=True, help='Repository-folder. Can be relative to the current working directory.')
-    parser.add_argument('-e', '--excludedpattern', action='append', default=[], help='Glob-pattern, relative to the repository-folder, of files or folders which should not be formatted. Can be specified multiple times. Example: --excludedpattern Other/Resources --excludedpattern "**/SKILL.md"')
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
+    parser = argparse.ArgumentParser(description='Formats all markdown-files of a folder as scformatmarkdownfile does.')
+    parser.add_argument('-f', '--folder', required=False, default=".", help='Folder. Can be relative to the current working directory. Defaults to the current working directory.')
+    parser.add_argument('-e', '--excludedpattern', action='append', default=[], help='Glob-pattern, relative to the folder, of files or folders which should not be formatted. Can be specified multiple times. Example: --excludedpattern Other/Resources --excludedpattern "**/SKILL.md"')
+    parser.add_argument('-g', '--consider_git', action='store_true', help='Requires that the folder is a git-repository and formats only its not-git-ignored files. Files of submodules are not formatted then.')
     args = parser.parse_args()
-    ScriptCollectionCore().format_markdown_files_in_repository(GeneralUtilities.resolve_relative_path(args.repository, os.getcwd()), args.excludedpattern)
+    folder = GeneralUtilities.resolve_relative_path(args.folder, os.getcwd())
+    ScriptCollectionCore().format_markdown_files_in_folder(folder, args.excludedpattern, args.consider_git)
     return 0
 
 
 def FormatMarkdownFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Formats a markdown-file: inserts a space behind the marker of every list-item, ensures exactly one space behind quote-markers, trims the lines outside of code and quotes (the indentation of lists is kept), inserts an empty line in front of every heading, gives all cells of a column of a table the same width, reduces several consecutive empty lines to one empty line and moves the closing fence of a code-block to its own line. Apart from that, code-blocks and inline-code are not changed. The line-endings are normalized to LF.')
     parser.add_argument('-f','--file', help='Markdown-file which should be formatted. Can be relative to the current working directory.')
     args = parser.parse_args()
@@ -206,6 +220,7 @@ def FormatMarkdownFile() -> int:
 
 
 def CreateHashOfFolder() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Calculates the SHA-256-value of all files in the given folder and stores the hash-value in a file next to the hashed file.')
     parser.add_argument('folder', default=".", help='Folder where the files are stored which should be hashed')
     args = parser.parse_args()
@@ -215,6 +230,7 @@ def CreateHashOfFolder() -> int:
 
 
 def CreateSimpleMergeWithoutRelease() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='TODO')
     parser.add_argument('repository',  help='TODO')
     parser.add_argument('sourcebranch', default="stable", help='TODO')
@@ -229,6 +245,7 @@ def CreateSimpleMergeWithoutRelease() -> int:
 
 
 def CreateEmptyFileWithSpecificSize() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Creates a file with a specific size')
     parser.add_argument('name', help='Specifies the name of the created file')
     parser.add_argument('size', help='Specifies the size of the created file')
@@ -237,6 +254,7 @@ def CreateEmptyFileWithSpecificSize() -> int:
 
 
 def ShowMissingFiles() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Shows all files which are in folderA but not in folder B. This program does not do any content-comparisons.')
     parser.add_argument('folderA')
     parser.add_argument('folderB')
@@ -246,6 +264,7 @@ def ShowMissingFiles() -> int:
 
 
 def CheckMediaFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Checks whether a media-file (for example mp4 or mkv) can be played completely. Exit-code 0 if and only if no inconsistency was found.')
     parser.add_argument('file', help='Media-file to check')
     parser.add_argument('--decode', action='store_true', help='Additionally decodes all video- and audio-streams completely (slow)')
@@ -260,6 +279,7 @@ def CheckMediaFile() -> int:
 
 
 def ExtractPDFPages() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Extract pages from PDF-file')
     parser.add_argument('file', help='Input file')
     parser.add_argument('frompage', help='First page')
@@ -271,6 +291,7 @@ def ExtractPDFPages() -> int:
 
 
 def MergePDFs() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Merges PDF-files')
     parser.add_argument('files', help='Comma-separated filenames')
     parser.add_argument('outputfile', help='File for the resulting PDF-document')
@@ -283,6 +304,7 @@ def MergePDFs() -> int:
 
 def KeyboardDiagnosis() -> None:
     """Caution: This function usually never terminates"""
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     keyboard.hook(__keyhook)
     while True:
         time.sleep(10)
@@ -293,6 +315,7 @@ def __keyhook(self, event) -> None:
 
 
 def GenerateThumbnail() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Generate thumbnails for video-files')
     parser.add_argument('file', help='Input-videofile for thumbnail-generation')
     parser.add_argument('framerate', help='', default="16")
@@ -306,6 +329,7 @@ def GenerateThumbnail() -> int:
 
 
 def ObfuscateFilesFolder() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='''Changes the hash-value of the files in the given folder and renames them to obfuscated names.
 This script does not process subfolders transitively.
 Caution: This script can cause harm if you pass a wrong inputfolder-argument.''')
@@ -321,6 +345,7 @@ Caution: This script can cause harm if you pass a wrong inputfolder-argument.'''
 
 
 def BuildCodeUnits() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
 
     parser.add_argument('-r','--repositoryfolder', required=False, default=".")
@@ -337,7 +362,6 @@ def BuildCodeUnits() -> int:
     parser.add_argument('-f','--fastlane', required=False, default=False, action='store_true', help="Skips running RunTestcases.py")
     args = parser.parse_args()
 
-    GeneralUtilities.reconfigure_standard_input_and_outputs()
     verbosity=LogLevel(int(args.verbosity))
     repo:str=GeneralUtilities.resolve_relative_path(args.repositoryfolder,os.getcwd())
 
@@ -354,6 +378,7 @@ def BuildCodeUnits() -> int:
         return 0
 
 def BuildCodeUnitsC() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-r','--repositoryfolder', required=False, default=".")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
@@ -369,7 +394,6 @@ def BuildCodeUnitsC() -> int:
     parser.add_argument('-f','--fastlane', required=False, default=False, action='store_true', help="Skips running RunTestcases.py")
     args = parser.parse_args()
 
-    GeneralUtilities.reconfigure_standard_input_and_outputs()
     repo:str=GeneralUtilities.resolve_relative_path(args.repositoryfolder,os.getcwd())
     verbosity=LogLevel(int(args.verbosity))
     t:TFCPS_CodeUnit_BuildCodeUnits=TFCPS_CodeUnit_BuildCodeUnits(repo,verbosity,args.targetenvironment,args.additionalargumentsfile,not args.nocache,args.ispremerge,args.assertnonewchanges,args.addreadytomergeflag,args.fastlane)
@@ -381,6 +405,7 @@ def BuildCodeUnitsC() -> int:
     return 0 if success else 1
 
 def UpdateDependencies() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-r','--repositoryfolder', required=False, default=".")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
@@ -394,7 +419,6 @@ def UpdateDependencies() -> int:
     parser.add_argument('-f','--fastlane', required=False, default=False, action='store_true', help="Skips running RunTestcases.py")
     args = parser.parse_args()
 
-    GeneralUtilities.reconfigure_standard_input_and_outputs()
     verbosity=LogLevel(int(args.verbosity))
     repo:str=GeneralUtilities.resolve_relative_path(args.repositoryfolder,os.getcwd())
     t:TFCPS_CodeUnit_BuildCodeUnits=TFCPS_CodeUnit_BuildCodeUnits(repo,verbosity,args.targetenvironment,args.additionalargumentsfile,not args.nocache,False,False,args.addreadytomergeflag,args.fastlane)
@@ -410,6 +434,7 @@ def UpdateDependencies() -> int:
         return 0
 
 def UpdateLockFilesOfDotNetCodeUnits() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Restores the projects of every dotnet-codeunit of a repository and writes what was resolved into their lock-files. Run this after a dependency was changed on purpose: the build restores in locked mode and reports a project which asks for something else than its lock-file states with NU1004.")
     parser.add_argument('-r', '--repositoryfolder', required=False, default=".", help="Folder of the repository. Defaults to the current working directory.")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
@@ -431,6 +456,7 @@ def UpdateLockFilesOfDotNetCodeUnits() -> int:
     return 0
 
 def Linting() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Runs the linting-script (\"Other/QualityCheck/Linting.py\") of every codeunit of a repository which has such a script. Exit-code 0 if and only if no linting-script reported issues.")
     parser.add_argument('-r', '--repository', required=False, default=".", help="Folder of the repository. Can be relative to the current working directory. Defaults to the current working directory.")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
@@ -446,6 +472,7 @@ def Linting() -> int:
     return 1
 
 def UpdateDependenciesC() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-r','--repositoryfolder', required=False, default=".")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
@@ -458,7 +485,6 @@ def UpdateDependenciesC() -> int:
     parser.add_argument('-f','--fastlane', required=False, default=False, action='store_true', help="Skips running RunTestcases.py")
     args = parser.parse_args()
 
-    GeneralUtilities.reconfigure_standard_input_and_outputs()
     repo:str=GeneralUtilities.resolve_relative_path(args.repositoryfolder,os.getcwd())
     verbosity=LogLevel(int(args.verbosity))
     t:TFCPS_CodeUnit_BuildCodeUnits=TFCPS_CodeUnit_BuildCodeUnits(repo,verbosity,args.targetenvironment,args.additionalargumentsfile,not args.nocache,False,False,args.addreadytomergeflag,args.fastlane)
@@ -471,6 +497,7 @@ def UpdateDependenciesC() -> int:
 
 
 def GenerateCertificateAuthority() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('--name', required=True)
     parser.add_argument('--subj_c', required=True)
@@ -487,6 +514,7 @@ def GenerateCertificateAuthority() -> int:
 
 
 def GenerateCertificate() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('--filename', required=True)
     parser.add_argument('--domain', required=True)
@@ -503,6 +531,7 @@ def GenerateCertificate() -> int:
 
 
 def GenerateCertificateSignRequest() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('--filename', required=True)
     parser.add_argument('--domain', required=True)
@@ -517,6 +546,7 @@ def GenerateCertificateSignRequest() -> int:
 
 
 def SignCertificate() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('--cafolder', required=True)
     parser.add_argument('--caname', required=True)
@@ -529,6 +559,7 @@ def SignCertificate() -> int:
 
 
 def ChangeFileExtensions() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-f', '--folder', required=True)
     parser.add_argument('-s', '--source_extension', required=True)
@@ -541,6 +572,7 @@ def ChangeFileExtensions() -> int:
 
 
 def GenerateARC42ReferenceTemplate() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-f', '--folder', required=False)
     parser.add_argument('-p', '--productname', required=False)
@@ -555,6 +587,7 @@ def GenerateARC42ReferenceTemplate() -> int:
 
 
 def CreateChangelogEntry() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-p', '--repositorypath', required=False, default=".")
     parser.add_argument('-m', '--message', required=False, default=None)
@@ -573,6 +606,7 @@ def CreateChangelogEntry() -> int:
 
 
 def FileExists() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function returns 0 if the given file exists. Otherwise this function returns 2. If an error occurs the exitcode is 1.")
     parser.add_argument('-p', '--path', required=True)
     args = parser.parse_args()
@@ -583,6 +617,7 @@ def FileExists() -> int:
 
 
 def CheckPythonAst() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Checks python-source-files for syntax-errors by parsing them with the ast-module (without executing them). The path can be a single file or a folder (checked recursively for '*.py'-files). Returns exit-code 0 if all checked files are syntactically valid, 2 if at least one file has a syntax-error and 1 on error (for example if the path does not exist).")
     parser.add_argument('-p', '--path', required=True, help="File or folder to check.")
     args = parser.parse_args()
@@ -601,6 +636,7 @@ def CheckPythonAst() -> int:
 
 
 def FolderExists() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function returns 0 if the given folder exists. Otherwise this function returns 2. If an error occurs the exitcode is 1.")
     parser.add_argument('-p', '--path', required=True)
     args = parser.parse_args()
@@ -611,6 +647,7 @@ def FolderExists() -> int:
 
 
 def PrintFileContent() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function prints the content of a file. With --excludedfolder you can forbid reading files inside certain folders even though reading is allowed in general.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-e', '--encoding', required=False, default="utf-8")
@@ -630,6 +667,7 @@ def PrintFileContent() -> int:
 
 
 def CreateFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function creates an empty file.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-e', '--errorwhenexists', action='store_true', required=False, default=False)
@@ -641,6 +679,7 @@ def CreateFile() -> int:
 
 
 def CreateFolder() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function creates an empty folder.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-e', '--errorwhenexists', action='store_true', required=False, default=False)
@@ -652,6 +691,7 @@ def CreateFolder() -> int:
 
 
 def CreateSkill() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Creates a skill ('skills/<name>/' with a lightweight 'skill.json' and a lazy-loaded 'detail.md'). The skill is created in the given repository-folder, or - if none is given - in the current working-directory when that is a git-repository, otherwise in the user's ScriptCollection-configuration-folder.")
     parser.add_argument('-n', '--name', required=True, help='Name of the skill.')
     parser.add_argument('-d', '--description', required=True, help='Description of the skill.')
@@ -668,6 +708,7 @@ def CreateSkill() -> int:
 
 
 def AppendLineToFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Appends a line to a file. By default a leading newline is inserted before the line and a trailing newline after it (POSIX-line-ended files).")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-l', '--line', required=True, help='Line content to append (without trailing newline).')
@@ -691,6 +732,7 @@ def AppendLineToFile() -> int:
 
 
 def RegexReplaceInFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Performs a regex-based replacement in a file and writes the result back. Supports backreferences (e.g. \\1) in the replacement string.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-r', '--pattern', required=True, help='Regular expression to match.')
@@ -717,6 +759,7 @@ def RegexReplaceInFile() -> int:
 
 
 def NormalizeLineEndings() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Normalizes all physical line-endings of a file to LF (replaces CRLF and lone CR by LF).")
     parser.add_argument('-p', '--path', required=True)
     args = parser.parse_args()
@@ -728,6 +771,7 @@ def NormalizeLineEndings() -> int:
 
 
 def RemoveInvisibleCharactersFromFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Removes invisible characters from a file. The only exception is the line-feed character, which is kept.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-e', '--encoding', default="utf-8")
@@ -738,6 +782,7 @@ def RemoveInvisibleCharactersFromFile() -> int:
 
 
 def PrintFileSize() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function prints the size of a file")
     parser.add_argument('-p', '--path', required=True)
     args = parser.parse_args()
@@ -752,6 +797,7 @@ def PrintFileSize() -> int:
 
 
 def FileContainsContent() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Returns exit-code 0 if the file contains the given content, 2 if not. 1 on error (e.g. file does not exist).")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-c', '--content', required=True, help='Substring (or regex if --regex is set) to search for.')
@@ -768,6 +814,7 @@ def FileContainsContent() -> int:
 
 
 def RemoveFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function removes a file.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-e', '--errorwhennotexists', action='store_true', required=False, default=False)
@@ -784,6 +831,7 @@ def RemoveFile() -> int:
 
 
 def RemoveFolder() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function removes a folder.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-e', '--errorwhennotexists', action='store_true', required=False, default=False)
@@ -800,6 +848,7 @@ def RemoveFolder() -> int:
 
 
 def Rename() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function renames a file or folder.")
     parser.add_argument('-s', '--source', required=True)
     parser.add_argument('-t', '--target', required=True)
@@ -809,6 +858,7 @@ def Rename() -> int:
 
 
 def Copy() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function copies a file or folder.")
     parser.add_argument('-s', '--source', required=True)
     parser.add_argument('-t', '--target', required=True)
@@ -834,6 +884,7 @@ def Copy() -> int:
     return 0
 
 def GetSize() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function prints the size of a file.")
     parser.add_argument('-p', '--path', required=True)
     args = parser.parse_args()
@@ -847,6 +898,7 @@ def GetSize() -> int:
     return 0
 
 def PrintOSName() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     if GeneralUtilities.current_system_is_windows():
         GeneralUtilities.write_message_to_stdout("Windows")
     elif GeneralUtilities.current_system_is_linux():
@@ -859,11 +911,13 @@ def PrintOSName() -> int:
 
 
 def PrintCurrentWorkingDirectory() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     GeneralUtilities.write_message_to_stdout(os.getcwd())
     return 0
 
 
 def ListFolderContent() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function lists folder-content.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-f', '--excludefiles', action='store_true', required=False, default=False)
@@ -923,6 +977,7 @@ def ListFolderContent() -> int:
 
 
 def ForEach() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(
         description=(
             "Iterates the entries of a folder and runs a command for each one. The placeholder '{path}' "
@@ -982,6 +1037,7 @@ def ForEach() -> int:
 
 
 def NpmI() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Does \"npm clean install\".")
     parser.add_argument('-d', '--directory', required=False, default=".")
     parser.add_argument('-f', '--force', action='store_true', required=False, default=False)
@@ -998,6 +1054,7 @@ def NpmI() -> int:
 
 
 def CurrentUserHasElevatedPrivileges() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Returns 1 if the current user has elevated privileges. Otherwise this function returns 0.")
     parser.parse_args()
     if GeneralUtilities.current_user_has_elevated_privileges():
@@ -1007,6 +1064,7 @@ def CurrentUserHasElevatedPrivileges() -> int:
 
 
 def Espoc() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Espoc (abbreviation for 'exit started programs on close') is a tool to ensure the started processes of your program will also get terminated when the execution of your program is finished.")
     parser.add_argument('-p', '--processid', required=True)
     parser.add_argument('-f', '--file', required=True, help='Specifies the file where the process-ids of the started processes are stored (line by line). This file will be deleted when all started processes are terminated.')
@@ -1047,6 +1105,7 @@ def Espoc() -> int:
 
 
 def ConvertGitRepositoryToBareRepository() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Converts a local git-repository to a bare repository.")
     parser.add_argument('-f', '--folder', required=True, help='Git-repository-folder which should be converted.')
     args = parser.parse_args()
@@ -1056,6 +1115,7 @@ def ConvertGitRepositoryToBareRepository() -> int:
 
 
 def OCRAnalysisOfFolder() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-s', '--serviceaddress', required=False, default=None)
     parser.add_argument('-e', '--extensions', required=False, default="pdf,docx,jpg,png,xlsx")
@@ -1072,6 +1132,7 @@ def OCRAnalysisOfFolder() -> int:
 
 
 def OCRAnalysisOfFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-s', '--serviceaddress', required=False, default=None)
     parser.add_argument('-l', '--languages', required=False, default="eng")
@@ -1084,6 +1145,7 @@ def OCRAnalysisOfFile() -> int:
 
 
 def OCRAnalysisOfRepository() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-s', '--serviceaddress', required=False, default=None)
     parser.add_argument('-e', '--extensions', required=False, default="pdf,docx,jpg,png,xlsx")
@@ -1100,6 +1162,7 @@ def OCRAnalysisOfRepository() -> int:
 
 
 def UpdateImagesInDockerComposeFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     echelon_values = ", ".join(f"{e.value}={e.name}" for e in VersionEchelon)
     parser = argparse.ArgumentParser(
         description=(
@@ -1132,6 +1195,7 @@ def UpdateImagesInDockerComposeFile() -> int:
 
 
 def SetFileContent() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function writes content into a file.")
     parser.add_argument('-p', '--path', required=True)
     parser.add_argument('-b', '--argumentisinbase64', action='store_true', required=False, default=False)
@@ -1150,6 +1214,7 @@ def SetFileContent() -> int:
 
 
 def GenerateTaskfileFromWorkspacefile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Generates a Taskfile.yml file from a .code-workspace file.")
     parser.add_argument('-f', '--repositoryfolder', required=True, help='Repository folder containing the .code-workspace file.')
     parser.add_argument('--appendcliargs', action='store_true', default=False, help='Append "{{.CLI_ARGS}}" to each generated task command so extra CLI-args can be forwarded.')
@@ -1166,6 +1231,7 @@ def GenerateTaskfileFromWorkspacefile() -> int:
 
 
 def UpdateTimestampInFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Update the timestamp in a comment in a file")
     parser.add_argument('-f', '--file', required=True)
     args = parser.parse_args()
@@ -1175,6 +1241,7 @@ def UpdateTimestampInFile() -> int:
 
 
 def LOC() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     sc = ScriptCollectionCore()
     default_patterns: list[str] = sc.default_excluded_patterns_for_loc
     default_patterns_joined = ",".join(default_patterns)
@@ -1206,6 +1273,7 @@ def LOC() -> int:
     return 0
 
 def CreateRelease()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     sc = ScriptCollectionCore()
     parser = argparse.ArgumentParser(description="Creates a release in a git-repository which uses the anion-build-platform.")
     parser.add_argument('-b', '--buildrepository', required=False, default=".")
@@ -1236,12 +1304,14 @@ def CreateRelease()->int:
     return 0
 
 def CleanToolsCache()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     sc=ScriptCollectionCore()
     GeneralUtilities.ensure_folder_exists_and_is_empty(sc.get_global_cache_folder())
     return 0
 
 
 def DownloadCacheableTools()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Downloads all tools that are stored in the global ScriptCollection-cache (for example CycloneDX-CLI, MediaMTX, TruffleHog, OpenAPIGenerator and AndroidAppBundleTool). Running this - for example in a build-image - lets repeated pipeline-runs avoid rate-limits and run faster because the tools are already present.")
     parser.add_argument('-v', '--verbose', action='store_true', required=False, default=False, help="Enables verbose (debug) output.")
     parser.add_argument('-e', '--enforceupdate', action='store_true', required=False, default=False, help="Re-download the tools even if they are already present in the cache.")
@@ -1253,6 +1323,7 @@ def DownloadCacheableTools()->int:
 
 
 def EnsureDockerNetworkIsAvailable()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     sc = ScriptCollectionCore()
     parser = argparse.ArgumentParser()
     parser.add_argument('-n', '--networkname', required=True)
@@ -1264,6 +1335,7 @@ def EnsureDockerNetworkIsAvailable()->int:
 
 
 def EnsureDockerNetworkIsNotAvailable()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-n', '--networkname', required=True)
     args = parser.parse_args()
@@ -1273,6 +1345,7 @@ def EnsureDockerNetworkIsNotAvailable()->int:
 
 
 def ShowExternalDockerNetworks() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Prints all external networks declared in a Docker Compose file.")
     parser.add_argument('-f', '--file', required=False, default="docker-compose.yml", help="Path to the Docker Compose file. Defaults to docker-compose.yml in the current working directory.")
     args = parser.parse_args()
@@ -1283,6 +1356,7 @@ def ShowExternalDockerNetworks() -> int:
 
 
 def EnsureExternalDockerNetworksExist() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Ensures all external networks declared in a Docker Compose file exist.")
     parser.add_argument('-f', '--file', required=False, default="docker-compose.yml", help="Path to the Docker Compose file. Defaults to docker-compose.yml in the current working directory.")
     args = parser.parse_args()
@@ -1293,6 +1367,7 @@ def EnsureExternalDockerNetworksExist() -> int:
 
 
 def ReclaimSpaceFromDocker()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     sc = ScriptCollectionCore()
     parser = argparse.ArgumentParser()
     parser.add_argument('-c', '--removecontainers', action='store_true', default=False)
@@ -1309,6 +1384,7 @@ def ReclaimSpaceFromDocker()->int:
 
 
 def AddImageToCustomRegistry()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser()
     parser.add_argument('-r', '--remotehub', required=True)
     parser.add_argument('-i', '--imagenameonremotehub', required=True)
@@ -1327,6 +1403,7 @@ def AddImageToCustomRegistry()->int:
     return 0
 
 def SearchForSecrets() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Scans the given repository for secrets using Betterleaks. Fails if unignored findings are present.")
     parser.add_argument('-r', '--repository', required=False, default=None, help="Path to the repository. Defaults to the current working directory.")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
@@ -1338,6 +1415,7 @@ def SearchForSecrets() -> int:
     return 0
 
 def SearchForSecretsInImage() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Scans an OCI-image which is available in the local docker-instance for secrets. Exit-code 0: no secrets found. Exit-code 1: secrets found. Exit-code 2: an error occurred.")
     parser.add_argument('-i', '--image', required=True, help="Reference of the image which should be scanned, for example \"myimage:1.0.0\". The image must already be available in the local docker-instance.")
     parser.add_argument('-r', '--repository', required=False, default=None, help="Optional path to a repository whose \".ScriptCollection/SecretScanConfiguration.toml\" declares the findings which are known false positives and therefore get ignored.")
@@ -1362,6 +1440,7 @@ def SearchForSecretsInImage() -> int:
         return 2
 
 def PrepareBuildPipelineForGitlab() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Prepares the build-pipeline-configuration for GitLab.")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
     parser.add_argument('-v', '--verbosity', required=False, default=3, help=f"Sets the loglevel. Possible values: {verbosity_values}")
@@ -1373,6 +1452,7 @@ def PrepareBuildPipelineForGitlab() -> int:
 
 
 def PrepareBuildPipelineForGithub() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Prepares the build-pipeline-configuration for GitHub.")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
     parser.add_argument('-v', '--verbosity', required=False, default=3, help=f"Sets the loglevel. Possible values: {verbosity_values}")
@@ -1384,11 +1464,13 @@ def PrepareBuildPipelineForGithub() -> int:
 
 
 def ShowVersion() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     GeneralUtilities.write_message_to_stdout(ScriptCollectionCore.get_scriptcollection_version())
     return 0
 
 
 def ShowProjectVersion() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Prints the semver-version of a project, calculated from the latest git-tag (\"v<major>.<minor>.<patch>\") and the name of the current branch.")
     parser.add_argument('-r', '--repository', required=False, default=None, help="Path to the repository. Defaults to the current working directory.")
     args = parser.parse_args()
@@ -1399,6 +1481,7 @@ def ShowProjectVersion() -> int:
 
 
 def RegisterPackageSources() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Registers every package-source which is declared in the environment of this process by the environment-variables \"Dependency_<technology>_<name>_URL\" (and optionally \"_Username\" and \"_Password\") with its credentials on this machine, exactly like a codeunit-build does it. Package-sources which are not declared are not changed.")
     parser.add_argument('-r', '--folder', required=False, default=None, help="Folder in which the tools of the technologies (for example the dotnet-cli) are run. Defaults to the current working directory.")
     args = parser.parse_args()
@@ -1409,6 +1492,7 @@ def RegisterPackageSources() -> int:
 
 
 def RunCommandInFolder() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Runs a command in the base-folder if (and only if) the actual folder is located inside the base-folder and not inside an excluded folder. The command is always executed in the base-folder; the actual folder is only passed to the command by using the placeholder \"{actual_folder}\" in the arguments (for example: -c git -a \"-C {actual_folder} status\").")
     parser.add_argument('-b', '--basefolder', required=True, help="Folder in which the command is executed.")
     parser.add_argument('-c', '--command', required=True, help="Command which should be executed.")
@@ -1421,6 +1505,7 @@ def RunCommandInFolder() -> int:
 
 
 def RemoveTrailingLinebreak() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Removes the trailing linebreak from a file. If the last character is not a linebreak, the file is not modified.")
     parser.add_argument('-p', '--path', required=True, help="Path to the file.")
     args = parser.parse_args()
@@ -1432,6 +1517,7 @@ def RemoveTrailingLinebreak() -> int:
 
 
 def SyncXlfFiles()->int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="This function syncs the content of xlf-files in a folder. This is useful to keep the content of xlf-files in sync which are used for translations in software projects.")
     parser.add_argument('-p', '--prefix',  required=True, help="File prefix. Example: 'message' when the files are named 'message.xlf', 'message.fr.xlf', etc.")
     parser.add_argument('-l', '--languages',  required=True, help="Comma-separated list of languages. Example: 'en,fr,de'")
@@ -1445,6 +1531,7 @@ def SyncXlfFiles()->int:
 
 
 def TrustedRootCAToBase64() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Reads a PEM-encoded certificate-file (typically a .crt/.pem of a root-CA) and prints its content as a single base64-string. Use the result as the value of a TrustedRootCA_<name>_ContentBase64-environment-variable, which SCBuilder's container-build-mechanism installs into the trust-store of the build-container (see the \"TrustedRootCAs\"-section of the ScriptCollection-reference). The base64-form is intended for CI-secret-stores which do not support multiline values; for a plain .crt-file on disk use TrustedRootCA_<name>_Path instead.")
     parser.add_argument('-p', '--path', required=True, help="Path to the PEM-file.")
     args = parser.parse_args()
@@ -1461,6 +1548,7 @@ def TrustedRootCAToBase64() -> int:
 
 
 def ShowTrustedRootCAs() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Lists the trusted root-CA-certificates which were injected into this build-container through the TrustedRootCA_<name>_*-mechanism. Prints the filenames in /usr/local/share/ca-certificates/, which is the location SCBuilder's EntryPoint.sh writes injected CAs to (see the \"TrustedRootCAs\"-section of the ScriptCollection-reference). Intended to be run inside a build-container; outside a container the result is only meaningful on hosts which use the same system-wide trust-store-layout as Debian.")
     parser.parse_args()
     trusted_root_ca_folder = "/usr/local/share/ca-certificates"
@@ -1501,6 +1589,7 @@ def __parse_arguments_for_encrypted_container(description: str) -> tuple[str, st
 
 
 def InitEncryptedContainerInRepository() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = __create_argument_parser_for_encrypted_container("Creates the container-file of a new encrypted container as encrypted empty container and adds the container to the definition-file (which is created if it does not exist). Fails if the name is already defined or if the container-file already exists. If the password is requested interactively, it must be entered twice.")
     parser.add_argument('-t', '--target', required=True, help="Target-folder of the container, relative to the folder. Must be a subfolder of the folder. Is written to the column \"Target\" of the definition-file.")
     args = parser.parse_args()
@@ -1511,18 +1600,21 @@ def InitEncryptedContainerInRepository() -> int:
 
 
 def DecryptInRepository() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     folder, name, password = __parse_arguments_for_encrypted_container("Decrypts the container-file of an encrypted container into its target-folder. Fails if the target-folder is not empty. If the folder is a git-repository then the target-folder is added to the .gitignore-file if it is not git-ignored yet. Reverse-function of scencryptinrepo.")
     EncryptedContainerInRepository(ScriptCollectionCore()).decrypt(folder, name, password)
     return 0
 
 
 def EncryptInRepository() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     folder, name, password = __parse_arguments_for_encrypted_container("Encrypts the content of the target-folder of an encrypted container into its container-file and deletes the content of the target-folder afterwards. An existing container-file must be decryptable with the given password; it remains unchanged if its content is equal to the content of the target-folder. Reverse-function of scdecryptinrepo.")
     EncryptedContainerInRepository(ScriptCollectionCore()).encrypt(folder, name, password)
     return 0
 
 
 def WebpToPng() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description="Converts a webp-file to a png-file. If the webp-file is animated, only the first frame is converted.")
     parser.add_argument('-i', '--inputfile', required=True, help="Path to the webp-file which should be converted.")
     parser.add_argument('-o', '--outputfile', required=False, default=None, help="Path to the png-file which should be created. If not specified, the png-file is created in the folder of the input-file with the filename of the input-file and the extension \".png\".")
@@ -1538,6 +1630,7 @@ def WebpToPng() -> int:
 
 
 def LinuxServerSecurityCheck() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description=f"Runs read-only checks on a linux-server to detect signs of a compromise or of suspicious activities (for example backdoor-accounts, processes running from temporary folders, reverse-shells, crypto-miners, persistence in cron or systemd, unexpected setuid-files, modified package-files, rootkit-indicators). Nothing is changed on the system. Must be executed as root. Every finding is printed to stdout as one line with the prefix \"[High]\", \"[Mid]\" or \"[Low]\". Exit-code: the amount of high-findings (capped at {LinuxServerSecurityChecker.maximal_exit_code_for_findings}), or {LinuxServerSecurityChecker.exit_code_for_application_error} if an error occurred in the check itself.")
     parser.add_argument('-o', '--outputfile', required=False, default=None, help="Optional file to which the findings are additionally appended (with timestamp).")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
