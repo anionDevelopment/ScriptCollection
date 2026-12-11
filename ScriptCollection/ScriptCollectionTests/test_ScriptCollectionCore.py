@@ -1144,6 +1144,18 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         # assert
         assert result.startswith("<!DOCTYPE html>")
 
+    def test_format_html_content_does_not_add_second_doctype_when_existing_one_is_lowercase(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        input_content = "<!doctype html><html><body></body></html>"
+
+        # act
+        result = sc.format_html_content(input_content, add_html_declaration=True)
+
+        # assert
+        assert result.lower().count("<!doctype") == 1
+        assert result.startswith("<!doctype html>")
+
     def test_format_html_content_does_not_add_doctype_by_default(self) -> None:
         # arrange
         sc = ScriptCollectionCore()

@@ -32,7 +32,7 @@ class TFCPS_CodeUnitSpecific_NodeJS_Functions(TFCPS_CodeUnitSpecific_Base):
     @GeneralUtilities.check_arguments
     def linting(self) -> None:
         codeunit_folder = self.get_codeunit_folder()
-        self._protected_sc.normalize_invisible_characters_of_files_in_folder(codeunit_folder, ["ts", "js", "css", "scss", "sass"])
+        self._protected_sc.normalize_invisible_characters_of_files_in_folder(codeunit_folder, ["ts", "tsx", "js", "css", "scss", "sass"])
         # The OpenAPI-generator writes its '.openapi-generator/FILES' metadata-file with the host's native
         # line-endings (CRLF on Windows, LF on Linux). Normalize it to LF like the other generated text-files
         # so the committed file does not drift between build-hosts.

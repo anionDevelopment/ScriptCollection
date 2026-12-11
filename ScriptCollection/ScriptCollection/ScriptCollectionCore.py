@@ -3942,7 +3942,7 @@ TXDX
         result = "\n".join(line for line in _serialize(builder.root, 0) if line.strip())
         for i, expr in enumerate(_angular_exprs):
             result = result.replace(f"__ANGEXPR{i}__", expr)
-        if add_html_declaration and not result.lstrip().startswith("<!DOCTYPE"):
+        if add_html_declaration and not result.lstrip().lower().startswith("<!doctype"):
             result = "<!DOCTYPE html>\n" + result
         return result
 
