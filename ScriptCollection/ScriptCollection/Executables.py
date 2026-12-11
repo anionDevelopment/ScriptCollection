@@ -203,7 +203,7 @@ def FormatMarkdownInFolder() -> int:
     parser = argparse.ArgumentParser(description='Formats all markdown-files of a folder as scformatmarkdownfile does.')
     parser.add_argument('-f', '--folder', required=False, default=".", help='Folder. Can be relative to the current working directory. Defaults to the current working directory.')
     parser.add_argument('-e', '--excludedpattern', action='append', default=[], help='Glob-pattern, relative to the folder, of files or folders which should not be formatted. Can be specified multiple times. Example: --excludedpattern Other/Resources --excludedpattern "**/SKILL.md"')
-    parser.add_argument('-g', '--consider_git', action='store_true', help='Requires that the folder is a git-repository and formats only its not-git-ignored files. Files of submodules are not formatted then.')
+    parser.add_argument('-g', '--consider_git', action='store_true', help='Requires that the folder is a git-repository and formats only its not-git-ignored files. Files of submodules are not formatted then. Additionally excludes the glob-patterns of the optional file .ScriptCollection/MarkdownFormatterIgnore.txt of the folder (one pattern per line, lines starting with # are comments).')
     args = parser.parse_args()
     folder = GeneralUtilities.resolve_relative_path(args.folder, os.getcwd())
     ScriptCollectionCore().format_markdown_files_in_folder(folder, args.excludedpattern, args.consider_git)

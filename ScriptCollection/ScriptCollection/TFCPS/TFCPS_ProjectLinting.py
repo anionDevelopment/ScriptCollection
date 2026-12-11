@@ -12,8 +12,8 @@ from .TFCPS_FindingsSorter import TFCPS_FindingsSorter
 
 
 class TFCPS_ProjectLinting:
-    """Contains the linting-tasks which affect the whole repository (for example typos, the findings-list, the openspec-specifications
-    and the security.txt-file) and not only a single codeunit."""
+    """Contains the linting-tasks which affect the whole repository (for example typos, the findings-list, the openspec-specifications,
+    the security.txt-file and the formatting of the markdown-files) and not only a single codeunit."""
 
     sc: ScriptCollectionCore = None
 
@@ -23,12 +23,13 @@ class TFCPS_ProjectLinting:
     @GeneralUtilities.check_arguments
     def do_project_linting(self, repository_folder: str) -> None:
         """Does the linting-tasks which affect the whole repository and not only a single codeunit. Every finding is only reported as
-        warning and does not let the caller fail."""
+        warning and does not let the caller fail. At the end the markdown-files of the repository are formatted."""
         self.sc.log.log("Do project-linting...")
         self.__run_codespell(repository_folder)
         self.__sort_findings(repository_folder)
         self.__validate_openspec(repository_folder)
         self.__check_security_txt_file(repository_folder)
+        self.__format_markdown_files(repository_folder)
 
     @GeneralUtilities.check_arguments
     def __run_codespell(self, repository_folder: str) -> None:
@@ -48,6 +49,13 @@ class TFCPS_ProjectLinting:
     def __sort_findings(self, repository_folder: str) -> None:
         self.sc.log.log("Sort findings...",LogLevel.Debug)
         TFCPS_FindingsSorter().sort_findings(repository_folder)
+
+    @GeneralUtilities.check_arguments
+    def __format_markdown_files(self, repository_folder: str) -> None:
+        """Formats the not-git-ignored markdown-files of the repository. See ScriptCollectionCore.format_markdown_files_in_folder
+        for details, for example about how to exclude files."""
+        self.sc.log.log("Format markdown-files...", LogLevel.Debug)
+        self.sc.format_markdown_files_in_folder(repository_folder, [], True)
 
     @GeneralUtilities.check_arguments
     def __validate_openspec(self,repository:str) -> None:

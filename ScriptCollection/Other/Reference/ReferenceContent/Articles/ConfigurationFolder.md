@@ -306,6 +306,19 @@ Debian;docker.io/library/debian;13.4-slim
 This file (per repository) defines the fallback-registry and tag, while `~/.ScriptCollection/GlobalCache/OCIImages/ImageRegistries.csv` (machine-wide) defines the custom registry to prefer.
 The fallback-registry is used whenever the preferred registry does not provide the image - also when it is defined but not available (see there).
 
+### `MarkdownFormatterIgnore.txt`
+
+`<repository>/.ScriptCollection/MarkdownFormatterIgnore.txt` is optional and defines which markdown-files `scformatmarkdowninfolder -g` does not touch.
+This also applies to the project-linting at the end of `scbuildcodeunits`, which formats the markdown-files of the repository this way.
+Each line contains one glob-pattern of a file or folder, relative to the repository-folder.
+Empty lines and lines which start with `#` are skipped.
+
+```text
+# generated files
+Other/Resources
+**/SKILL.md
+```
+
 #### Base-image of a docker-codeunit
 
 The `FROM`-lines of the `Dockerfile` of a docker-codeunit must not contain a registry-address, because that address is resolved by buildkit and not by ScriptCollection: neither the preferred custom registry nor the fallback-registry would apply to it, and a build would fail with `401 Unauthorized` or run into the rate-limit of the upstream-registry depending on which address was written there.

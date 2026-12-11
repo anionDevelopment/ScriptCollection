@@ -3747,15 +3747,19 @@ TXDX
         """Calls format_markdown_file for all markdown-files inside 'folder'. When 'consider_git' is set, 'folder'
         must be a git-repository and only its not-git-ignored files are formatted, so also no files of submodules.
         Symbolic links and the content of ".git"-folders are never formatted. A file is also not formatted if one of
-        the glob-patterns matches its path or the path of one of its folders. The patterns are relative to 'folder'."""
+        the glob-patterns matches its path or the path of one of its folders. The patterns are relative to 'folder'.
+        When 'consider_git' is set, the patterns of the optional file "<folder>/.ScriptCollection/MarkdownFormatterIgnore.txt"
+        are applied additionally to 'excluded_patterns'."""
         GeneralUtilities.assert_condition(os.path.isdir(folder), f"Folder '{folder}' does not exist.")
         if consider_git:
             self.assert_is_git_repository(folder)
             files = self.get_not_git_ignored_files_of_folder(folder)
+            all_excluded_patterns = excluded_patterns + self.__get_excluded_markdown_patterns_of_repository(folder)
         else:
             files = self.__get_files_of_folder_outside_of_git_folders(folder)
+            all_excluded_patterns = excluded_patterns
         patterns: list[str] = []
-        for pattern in excluded_patterns:
+        for pattern in all_excluded_patterns:
             pattern = pattern.replace("\\", "/").rstrip("/")
             patterns.append(pattern)
             if pattern.startswith("**/"):  # "**/" also stands for no folder at all
@@ -3767,6 +3771,16 @@ TXDX
             paths = [os.path.join(folder, *parts[:length]) for length in range(1, len(parts)+1)]
             if not any(GeneralUtilities.is_ignored_by_glob_pattern(folder, path, patterns) for path in paths):
                 self.format_markdown_file(file)
+
+    @GeneralUtilities.check_arguments
+    def __get_excluded_markdown_patterns_of_repository(self, repository_folder: str) -> list[str]:
+        """Returns the glob-patterns of the file ".ScriptCollection/MarkdownFormatterIgnore.txt" of the repository (one pattern
+        per line, empty lines and lines which start with "#" are skipped) or an empty list if the file does not exist."""
+        ignore_file = os.path.join(repository_folder, ".ScriptCollection", "MarkdownFormatterIgnore.txt")
+        if not os.path.isfile(ignore_file):
+            return []
+        lines = [line.strip() for line in GeneralUtilities.read_nonempty_lines_from_file(ignore_file)]
+        return [line for line in lines if not line.startswith("#")]
 
     @GeneralUtilities.check_arguments
     def __get_files_of_folder_outside_of_git_folders(self, folder: str) -> list[str]:
