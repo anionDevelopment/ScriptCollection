@@ -1933,80 +1933,80 @@ class GeneralUtilities:
     @check_arguments
     def get_common_supported_ui_languages() -> list[str]:
         return [
-            "af",  # Afrikaans
-            "ar",  # Arabic
-            "ar-DZ",  # Arabic (Algeria)
-            "ar-EG",  # Arabic (Egypt)
-            "ar-LY",  # Arabic (Libya)
-            "ar-MA",  # Arabic (Morocco)
-            "ar-SD",  # Arabic (Sudan)
-            "ar-TN",  # Arabic (Tunisia)
-            "az",  # Azerbaijani
-            "bg",  # Bulgarian
-            "bn",  # Bengali
-            "cs",  # Czech
-            "da",  # Danish
-            "de",  # German
-            "de-AT",  # German (Austria)
-            "de-CH",  # German (Switzerland)
-            "el",  # Greek
-            "en",  # English
-            "en-GB",  # English (United Kingdom)
-            "es",  # Spanish
-            "es-AR",  # Spanish (Argentina)
-            "es-CL",  # Spanish (Chile)
-            "es-CO",  # Spanish (Colombia)
-            "es-CR",  # Spanish (Costa Rica)
-            "es-DO",  # Spanish (Dominican Republic)
-            "es-EC",  # Spanish (Ecuador)
-            "es-MX",  # Spanish (Mexico)
-            "es-VE",  # Spanish (Venezuela)
-            "et",  # Estonian
-            "fa",  # Persian
-            "fi",  # Finnish
-            "fr",  # French
-            "ga",  # Irish
-            "he",  # Hebrew
-            "hi",  # Hindi
-            "hr",  # Croatian
-            "hu",  # Hungarian
-            "id",  # Indonesian
-            "is",  # Icelandic
-            "it",  # Italian
-            "ja",  # Japanese
-            "ka",  # Georgian
-            "kk",  # Kazakh
-            "km",  # Khmer
-            "ky",  # Kyrgyz
-            "ko",  # Korean
-            "lo",  # Lao
-            "lv",  # Latvian
-            "lt",  # Lithuanian
-            "mk",  # Macedonian
-            "ms",  # Malay
-            "mn",  # Mongolian
-            "my",  # Burmese
-            "nb",  # Norwegian Bokmål
-            "ne",  # Nepali
-            "nl",  # Dutch
-            "pl",  # Polish
-            "pt",  # Portuguese
-            "pt-BR",  # Portuguese (Brazil)
-            "ro",  # Romanian
-            "ru",  # Russian
-            "sk",  # Slovak
-            "sl",  # Slovenian
-            "sq",  # Albanian
-            "sr",  # Serbian
-            "sv",  # Swedish
-            "sw",  # Swahili
-            "th",  # Thai
-            "tk",  # Turkmen
-            "tl",  # Tagalog
-            "tr",  # Turkish
-            "uk",  # Ukrainian
-            "ur",  # Urdu
-            "uz",  # Uzbek
-            "vi",  # Vietnamese
-            "zh",  # Chinese
+            "afr",  # Afrikaans
+            "ara",  # Arabic
+            "ara-DZ",  # Arabic (Algeria)
+            "ara-EG",  # Arabic (Egypt)
+            "ara-LY",  # Arabic (Libya)
+            "ara-MA",  # Arabic (Morocco)
+            "ara-SD",  # Arabic (Sudan)
+            "ara-TN",  # Arabic (Tunisia)
+            "aze",  # Azerbaijani
+            "bul",  # Bulgarian
+            "ben",  # Bengali
+            "ces",  # Czech
+            "dan",  # Danish
+            "deu",  # German
+            "deu-AT",  # German (Austria)
+            "deu-CH",  # German (Switzerland)
+            "ell",  # Greek
+            "eng",  # English
+            "eng-GB",  # English (United Kingdom)
+            "spa",  # Spanish
+            "spa-AR",  # Spanish (Argentina)
+            "spa-CL",  # Spanish (Chile)
+            "spa-CO",  # Spanish (Colombia)
+            "spa-CR",  # Spanish (Costa Rica)
+            "spa-DO",  # Spanish (Dominican Republic)
+            "spa-EC",  # Spanish (Ecuador)
+            "spa-MX",  # Spanish (Mexico)
+            "spa-VE",  # Spanish (Venezuela)
+            "est",  # Estonian
+            "fas",  # Persian
+            "fin",  # Finnish
+            "fra",  # French
+            "gle",  # Irish
+            "heb",  # Hebrew
+            "hin",  # Hindi
+            "hrv",  # Croatian
+            "hun",  # Hungarian
+            "ind",  # Indonesian
+            "isl",  # Icelandic
+            "ita",  # Italian
+            "jpn",  # Japanese
+            "kat",  # Georgian
+            "kaz",  # Kazakh
+            "khm",  # Khmer
+            "kir",  # Kyrgyz
+            "kor",  # Korean
+            "lao",  # Lao
+            "lav",  # Latvian
+            "lit",  # Lithuanian
+            "mkd",  # Macedonian
+            "msa",  # Malay
+            "mon",  # Mongolian
+            "mya",  # Burmese
+            "nob",  # Norwegian Bokmål
+            "nep",  # Nepali
+            "nld",  # Dutch
+            "pol",  # Polish
+            "por",  # Portuguese
+            "por-BR",  # Portuguese (Brazil)
+            "ron",  # Romanian
+            "rus",  # Russian
+            "slk",  # Slovak
+            "slv",  # Slovenian
+            "sqi",  # Albanian
+            "srp",  # Serbian
+            "swe",  # Swedish
+            "swa",  # Swahili
+            "tha",  # Thai
+            "tuk",  # Turkmen
+            "tgl",  # Tagalog
+            "tur",  # Turkish
+            "ukr",  # Ukrainian
+            "urd",  # Urdu
+            "uzb",  # Uzbek
+            "vie",  # Vietnamese
+            "zho",  # Chinese
         ]
