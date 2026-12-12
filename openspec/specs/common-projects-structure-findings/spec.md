@@ -154,5 +154,4 @@ After the findings-section was changed, the whole section SHALL be formatted acc
 - **WHEN** a row of the findings-table was added or changed
 - **THEN** the whole section `## Findings` is formatted, including the padding of the table-cells
 
-
 <!-- This file is generated. Do not modify. -->

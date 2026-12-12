@@ -43,7 +43,7 @@ from .SCLog import SCLog, LogLevel
 from .XliffHelper import XliffHelper
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.3"
+version = "5.1.4"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
