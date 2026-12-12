@@ -54,6 +54,11 @@ class Dependency:
         self.dependencyname=dependencyname
         self.current_version=current_version
 
+class LanguageTool(Enum):
+    ISO639_3 = 0
+    AngularNotation = 1
+    FlutterNotation = 2
+
 class GeneralUtilities:
 
     empty_string: str = ""
@@ -1931,82 +1936,90 @@ class GeneralUtilities:
     
     @staticmethod
     @check_arguments
-    def get_common_supported_ui_languages() -> list[str]:
-        return [
-            "afr",  # Afrikaans
-            "ara",  # Arabic
-            "ara-DZ",  # Arabic (Algeria)
-            "ara-EG",  # Arabic (Egypt)
-            "ara-LY",  # Arabic (Libya)
-            "ara-MA",  # Arabic (Morocco)
-            "ara-SD",  # Arabic (Sudan)
-            "ara-TN",  # Arabic (Tunisia)
-            "aze",  # Azerbaijani
-            "bul",  # Bulgarian
-            "ben",  # Bengali
-            "ces",  # Czech
-            "dan",  # Danish
-            "deu",  # German
-            "deu-AT",  # German (Austria)
-            "deu-CH",  # German (Switzerland)
-            "ell",  # Greek
-            "eng",  # English
-            "eng-GB",  # English (United Kingdom)
-            "spa",  # Spanish
-            "spa-AR",  # Spanish (Argentina)
-            "spa-CL",  # Spanish (Chile)
-            "spa-CO",  # Spanish (Colombia)
-            "spa-CR",  # Spanish (Costa Rica)
-            "spa-DO",  # Spanish (Dominican Republic)
-            "spa-EC",  # Spanish (Ecuador)
-            "spa-MX",  # Spanish (Mexico)
-            "spa-VE",  # Spanish (Venezuela)
-            "est",  # Estonian
-            "fas",  # Persian
-            "fin",  # Finnish
-            "fra",  # French
-            "gle",  # Irish
-            "heb",  # Hebrew
-            "hin",  # Hindi
-            "hrv",  # Croatian
-            "hun",  # Hungarian
-            "ind",  # Indonesian
-            "isl",  # Icelandic
-            "ita",  # Italian
-            "jpn",  # Japanese
-            "kat",  # Georgian
-            "kaz",  # Kazakh
-            "khm",  # Khmer
-            "kir",  # Kyrgyz
-            "kor",  # Korean
-            "lao",  # Lao
-            "lav",  # Latvian
-            "lit",  # Lithuanian
-            "mkd",  # Macedonian
-            "msa",  # Malay
-            "mon",  # Mongolian
-            "mya",  # Burmese
-            "nob",  # Norwegian Bokmål
-            "nep",  # Nepali
-            "nld",  # Dutch
-            "pol",  # Polish
-            "por",  # Portuguese
-            "por-BR",  # Portuguese (Brazil)
-            "ron",  # Romanian
-            "rus",  # Russian
-            "slk",  # Slovak
-            "slv",  # Slovenian
-            "sqi",  # Albanian
-            "srp",  # Serbian
-            "swe",  # Swedish
-            "swa",  # Swahili
-            "tha",  # Thai
-            "tuk",  # Turkmen
-            "tgl",  # Tagalog
-            "tur",  # Turkish
-            "ukr",  # Ukrainian
-            "urd",  # Urdu
-            "uzb",  # Uzbek
-            "vie",  # Vietnamese
-            "zho",  # Chinese
-        ]
+    def get_common_supported_ui_languages_in_iso639_3(include_common_country_variants: bool) -> list[str]:
+        """Returns a list with ["eng", "eng-GB", "deu", "deu-AT", "deu-CH", ...]"""
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.ISO639_3, include_common_country_variants)
+    @staticmethod
+    @check_arguments
+    def get_common_supported_ui_languages_for_angular(include_common_country_variants: bool) -> list[str]:
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.AngularNotation, include_common_country_variants)
+    
+    @staticmethod
+    @check_arguments
+    def get_common_supported_ui_languages_for_flutter(include_common_country_variants: bool) -> list[str]:
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.FlutterNotation, include_common_country_variants)
+    
+    @staticmethod
+    @check_arguments
+    def get_all_languages() -> list[tuple[str, str, str, str]]:
+        """Returns all languages from the bundled package-resource "CountryInformation/FrameworkNotationsOfLanguages.csv" (see "Other/UpdateDependencies.py").
+        Each tuple contains:
+        - [0]: name of the language in English (e.g. "Afrikaans")
+        - [1]: ISO 639-3 code of the language (e.g. "afr")
+        - [2]: notation of the language in Angular (e.g. "af")
+        - [3]: notation of the language in Flutter (e.g. "af")"""
+        content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/FrameworkNotationsOfLanguages.csv"))
+        result: list[tuple[str, str, str, str]] = []
+        for line in content.splitlines():
+            if GeneralUtilities.string_has_content(line):
+                columns = line.split(";")
+                GeneralUtilities.assert_condition(len(columns) == 4, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 4 columns.")
+                result.append((columns[0], columns[1], columns[2], columns[3]))
+        return result
+    
+    @staticmethod
+    @check_arguments
+    def __get_common_supported_ui_languages_for_tool(tool:LanguageTool,include_common_country_variants: bool) -> list[str]:
+        common_sountries_for_languages: dict[str, list[str]] = {#TODO move this dict to countryinformation and provide it as csv-resource
+            "ara": [# Arabic
+                "DZ", # Algeria
+                "EG", # Egypt
+                "LY", # Libya
+                "MA", # Morocco
+                "SD", # Sudan
+                "TN"  # Tunisia
+            ],
+            "deu": [# German
+                "AT", # Austria
+                "CH"  # Switzerland
+            ],
+            "eng": [# English
+                "GB"# Great Britain
+            ],
+            "por": [# Portuguese
+                "BR"  # Brazil
+            ],
+            "spa": [# Spanish
+                "AR", # Argentina
+                "CL", # Chile
+                "CO", # Colombia
+                "CR", # Costa Rica
+                "DO", # Dominican Republic
+                "EC", # Ecuador
+                "MX", # Mexico
+                "VE"  # Venezuela
+            ],
+        }
+        all_languages = GeneralUtilities.get_all_languages()
+        result=[]
+
+        def __get_language_short_name(language:tuple[str, str, str, str],tool:LanguageTool)->str:
+            match tool:
+                case LanguageTool.ISO639_3:
+                    return language[1]
+                case LanguageTool.AngularNotation:
+                    return language[2]
+                case LanguageTool.FlutterNotation:
+                    return language[3]
+                case _:
+                    raise ValueError(f"Unknown language-tool: {tool}")
+
+        for language in all_languages:
+            language_iso639_1=language[1]
+            language_name_in_tool:str=__get_language_short_name(language, tool)
+            result.append(language_name_in_tool)
+            if language_iso639_1 in common_sountries_for_languages:
+                for country in common_sountries_for_languages[language_iso639_1]:
+                    result.append(f"{language_name_in_tool}-{country}")
+
+        return result
