@@ -40,9 +40,10 @@ from .GeneralUtilities import GeneralUtilities,Platform
 from .ProgramRunnerBase import ProgramRunnerBase
 from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
+from .XliffHelper import XliffHelper
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.1"
+version = "5.1.2"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -4719,7 +4720,10 @@ OCR-content:
         This function removes entries from the language files if they do not exist in the base file anymore.
         This function updates the source-text of an entry which exists in a language file and in the base file but whose source-texts differ,
         see __update_outdated_source_of_unit.
-        In the end the updated language files are written to the disk. The base file is not changed.
+        This function fills every unit which is not translated with the text of its fallback (two-stage-fallback): for a language (for
+        example "de") this is the source-text of the base file, for a culture (for example "de-AT") it is the text of its language,
+        see __fill_untranslated_segments.
+        In the end the updated language files are written to the disk.
         Returns for each language (derived from the filename of the language-file) a dict which contains for each TranslationState
         the percentage (as a value between 0.0 and 1.0) of translation-units which are in that state."""
         #The file which was parsed looks like:
@@ -4767,7 +4771,9 @@ OCR-content:
         }
         base_ids = set(base_units.keys())
         result:dict[str,dict[int,float]]=dict()
-        for filepath, lang_tree in language_files.items():
+        units_of_languages:dict[str,dict[str,ET.Element]]=dict()
+        #the languages have to be processed before the cultures, because a culture takes its fallback from its language.
+        for filepath, lang_tree in sorted(language_files.items(), key=lambda item: (os.path.basename(item[0]).split(".")[-2].count("-"), item[0])):
             lang_root = lang_tree.getroot()
             lang_file_element = lang_root.find("x:file", namespaces=NSMAP)
             if lang_file_element is None:
@@ -4790,6 +4796,11 @@ OCR-content:
             for unit_id in missing_ids:
                 new_unit = copy.deepcopy(base_units[unit_id])
                 lang_file_element.append(new_unit)
+
+            #a marker of the fallback which is left on a translated segment is removed before the state of the segment can be reset.
+            for segment in lang_file_element.iter(XliffHelper.qualified_name("segment")):
+                if XliffHelper.is_translated(segment):
+                    segment.attrib.pop("subState", None)
 
             # Update the source of the units which exist in the base file as well as in the language file
             for unit_id in base_ids & lang_ids:
@@ -4821,26 +4832,41 @@ OCR-content:
             language = os.path.basename(filepath).split(".")[-2]
             result[language] = percentages
 
+            fallback_units=units_of_languages.get(language.split("-")[0]) if "-" in language else None
+            for unit_id, unit in current_units.items():
+                self.__fill_untranslated_segments(unit, base_units[unit_id], None if fallback_units is None else fallback_units[unit_id])
+            units_of_languages[language]=current_units
+
             for unit in list(lang_file_element.findall("x:unit", namespaces=NSMAP)):
                 lang_file_element.remove(unit)
             for unit_id in base_units.keys():
                 if unit_id in current_units:
                     lang_file_element.append(current_units[unit_id])
 
-            #TODO if a translation-unit has the "new"-attribute: set its value from the fallback-language. (if the culture contains a "-": e. g. take value from "de" as fallback-value for "de-AT"; or else: take value from base_file as fallback-value)
+            # XLIFF 2.0 requires the target-language as soon as a file contains targets.
+            lang_root.set("trgLang", language)
 
             # Write file back to disk
-            ET.register_namespace("", NS)  # Ensure default namespace is declared without prefix
-            Path(filepath).write_bytes(
-                ET.tostring(
-                    lang_tree.getroot(),
-                    xml_declaration=True,
-                    encoding="UTF-8"
-                )
-            )
-            ScriptCollectionCore().format_xml_file(filepath)
+            XliffHelper.write_xliff2_tree(filepath, lang_root)
 
         return result
+
+    @GeneralUtilities.check_arguments
+    def generate_translation_state_of_codeunit(self, statistics: dict[str, dict[int, float]], codeunit_folder: str) -> None:
+        """Writes the diagram which shows the translation-state of a codeunit (see generate_translation_state_diagram)
+        into "<codeunit_folder>/Other/Resources/TranslationState": the specification ("TranslationState.vegalite.json")
+        and the image rendered out of it ("TranslationState.svg"), which requires "vl2svg". Both files are meant to be
+        committed, so that the image can be viewed and referenced without building the codeunit.
+        The file "Other/Resources/Translations/TranslationState.json", which former versions wrote, is removed."""
+        folder = os.path.join(codeunit_folder, "Other", "Resources", "TranslationState")
+        GeneralUtilities.ensure_directory_exists(folder)
+        specification_file = os.path.join(folder, "TranslationState.vegalite.json")
+        diagram_file = os.path.join(folder, "TranslationState.svg")
+        self.generate_translation_state_diagram(statistics, specification_file)
+        self.generate_chart_diagram(specification_file, os.path.basename(diagram_file))  # the renderer runs in the folder of the specification
+        GeneralUtilities.assert_file_exists(diagram_file)
+        self.format_xml_file(diagram_file)
+        GeneralUtilities.ensure_file_does_not_exist(os.path.join(codeunit_folder, "Other", "Resources", "Translations", "TranslationState.json"))
 
     @GeneralUtilities.check_arguments
     def generate_translation_state_diagram(self, statistics:dict[str,dict[int,float]],target_file:str)->None:
@@ -4848,7 +4874,7 @@ OCR-content:
         have the appropriate file-extension, usually ".json") which visualizes, for each language contained in
         "statistics" (sorted alphabetically), a stacked horizontal bar showing the share of translation-units which
         are in each TranslationState, plus the exact percentages as text next to it. Rendering that specification
-        into an image (for example via generate_chart_diagram) is not done by this function."""
+        into an image is not done by this function, see generate_translation_state_of_codeunit."""
         state_order = [TranslationState.Initial, TranslationState.Translated, TranslationState.Reviewed, TranslationState.Final]
         state_names = {
             TranslationState.Initial: "Initial",
@@ -4878,8 +4904,8 @@ OCR-content:
                     "state_order": state_index,
                     "percentage": percentage,
                 })
-                label_parts.append(f"{state_names[state]} {percentage:.0%}")
-            label_data.append({"language": language, "label": "   ".join(label_parts)})
+                label_parts.append(f"{state_names[state]}: {percentage:.0%}")
+            label_data.append({"language": language, "label": "; ".join(label_parts)})
 
         row_height = 24
         spec = {
@@ -4948,10 +4974,66 @@ OCR-content:
             language_source = language_segment.find("x:source", namespaces=nsmap)
             if base_source is None or language_source is None:
                 continue
-            if language_source.text == base_source.text:
+            if self.__get_inner_xml(language_source) == self.__get_inner_xml(base_source):
                 continue
+            #a difference which only consists of whitespace at the borders of the texts does not change what has to be translated.
+            if self.__get_content_without_surrounding_whitespace(language_source) != self.__get_content_without_surrounding_whitespace(base_source):
+                language_segment.set("state", "initial")
             language_source.text = base_source.text
-            language_segment.set("state", "initial")
+            for child in list(language_source):
+                language_source.remove(child)
+            language_source.extend(copy.deepcopy(list(base_source)))
+
+    @GeneralUtilities.check_arguments
+    def __get_inner_xml(self, element:ET.Element)->str:
+        #the content of a source-element can contain inline-elements (for example placeholders), so comparing only the text is not sufficient.
+        return (element.text or "")+"".join(ET.tostring(child, encoding="unicode") for child in element)
+
+    def __fill_untranslated_segments(self, unit:ET.Element, base_unit:ET.Element, language_unit:ET.Element|None)->None:
+        """Writes the fallback-text into the target of every segment which is not translated and marks it as not translated. A target
+        which was not written by this function is kept (for example the translation of a source-text which was changed afterwards),
+        so no translation gets lost.
+        language_unit is the unit of the language of a culture, or None if the source-text of the base file is the fallback."""
+        base_segments = base_unit.findall(XliffHelper.qualified_name("segment"))
+        fallback_segments = base_segments if language_unit is None else language_unit.findall(XliffHelper.qualified_name("segment"))
+        fallback_name = "source" if language_unit is None else "target"
+        for index, segment in enumerate(unit.findall(XliffHelper.qualified_name("segment"))):
+            target = segment.find(XliffHelper.qualified_name("target"))
+            if XliffHelper.is_translated(segment) or (target is not None and not XliffHelper.is_filled_by_fallback(segment)):
+                continue
+            if len(fallback_segments) <= index:
+                continue
+            fallback = fallback_segments[index].find(XliffHelper.qualified_name(fallback_name))
+            if fallback is None:
+                continue
+            if target is None:
+                target = ET.Element(XliffHelper.qualified_name("target"))
+                segment.insert(list(segment).index(segment.find(XliffHelper.qualified_name("source")))+1, target)
+            target.text = fallback.text
+            for child in list(target):
+                target.remove(child)
+            target.extend(copy.deepcopy(list(fallback)))
+            segment.set("state", "initial")
+            segment.set("subState", XliffHelper.FallbackSubState)
+
+    @GeneralUtilities.check_arguments
+    def __trim_texts(self, root:ET.Element)->None:
+        """Removes the whitespace at the beginning and at the end of every source- and target-text. Whitespace around inline-elements (for example placeholders) inside a text is kept."""
+        text_elements=(XliffHelper.qualified_name("source"), XliffHelper.qualified_name("target"))
+        for element in root.iter():
+            if element.tag not in text_elements:
+                continue
+            if element.text is not None:
+                element.text = element.text.lstrip()
+            if len(element) == 0:
+                if element.text is not None:
+                    element.text = element.text.rstrip()
+            elif element[-1].tail is not None:
+                element[-1].tail = element[-1].tail.rstrip()
+
+    @GeneralUtilities.check_arguments
+    def __get_content_without_surrounding_whitespace(self, element:ET.Element)->list:
+        return [(child.tag, sorted(child.attrib.items()), (child.text or "").strip(), (child.tail or "").strip()) if child is not element else (element.text or "").strip() for child in element.iter()]
 
     @GeneralUtilities.check_arguments
     def sync_xlf2_files(self,prefix:str, languages:list[str], folder:str)->dict[str,dict[int, float]]:
@@ -4975,6 +5057,11 @@ OCR-content:
             GeneralUtilities.assert_file_exists(language_file)
             GeneralUtilities.assert_condition(self.is_xliff2_file(language_file), f"The language file '{language_file}' is not a valid XLIFF 2.0 file.")
             language_files_with_content[language_file]=ET.parse(language_file)
+
+        #the base file can be written by a tool of the platform (for example the text-extraction of angular), so it is normalized (trimmed texts, LF-line-endings) like the language files.
+        for file_xml in [base_file_xml]+list(language_files_with_content.values()):
+            self.__trim_texts(file_xml.getroot())
+        XliffHelper.write_xliff2_tree(base_file, base_file_xml.getroot())
 
         #sync existing files
         statistics = self.__sync_xlf2_files(base_file_xml, language_files_with_content)
@@ -5045,14 +5132,11 @@ OCR-content:
             if target_el is None:
                 target_el = ET.SubElement(segment, f"{{{ns_uri}}}target")
 
-            target_el.text = translated_text
+            target_el.text = translated_text.strip()
             segment.set("state", "translated")
+            segment.attrib.pop("subState", None)
 
-        ET.register_namespace("", ns_uri)
-        xml_bytes = ET.tostring(root, encoding="utf-8", xml_declaration=True)
-        with open(file, "wb") as f:
-            f.write(xml_bytes)
-        self.format_xml_file(file)
+        XliffHelper.write_xliff2_tree(file, root)
 
     @GeneralUtilities.check_arguments
     def translate(self, content: str, source_language: str, target_language: str, libre_translate_api_server: str) -> str:

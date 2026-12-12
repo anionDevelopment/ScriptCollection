@@ -573,6 +573,31 @@ class TFCPS_CodeUnitSpecific_Base(ABC):
     def install_requirementstxt_for_codeunit(self):
         self._protected_sc.install_requirementstxt_file(self.get_codeunit_folder()+"/requirements.txt")
 
+    @GeneralUtilities.check_arguments
+    def translate_safe(self, base_language: str = "en", throw_if_no_credentials: bool = False) -> None:
+        """Translates every not-yet-translated segment of the XLIFF-files in "Other/Resources/Translations" via
+        LibreTranslate, if a translation-service is configured. The translation-service can be configured by creating
+        a file at ~/.ScriptCollection/GlobalCache/TranslationServiceProperties.txt with the content
+        "LibreTranslateAPI=your_api_server_url". If no translation-service is configured nothing is translated, or a
+        ValueError is raised if throw_if_no_credentials is set.
+        The translations get into the program by the next run of "Other/CommonTasks.py"."""
+        translationservice_file = os.path.join(self._protected_sc.get_global_cache_folder(), "TranslationServiceProperties.txt")
+        api_server: str | None = None
+        if os.path.isfile(translationservice_file):
+            for line in GeneralUtilities.read_nonempty_lines_from_file(translationservice_file):
+                if line.startswith("LibreTranslateAPI="):
+                    api_server = line.replace("LibreTranslateAPI=", "").strip()
+        if api_server is None:
+            if throw_if_no_credentials:
+                raise ValueError("No translation-service configured. Please create a file at ~/.ScriptCollection/GlobalCache/TranslationServiceProperties.txt with the content 'LibreTranslateAPI=your_api_server_url' to enable automatic translation of xlf-files.")
+        else:
+            self.translate(api_server, base_language)
+
+    @GeneralUtilities.check_arguments
+    def translate(self, api_server: str, base_language: str = "en") -> None:
+        folder = os.path.join(self.get_codeunit_folder(), "Other", "Resources", "Translations")
+        self._protected_sc.translate_xlf_files_in_folder(folder, base_language, api_server)
+
 class TFCPS_CodeUnitSpecific_Base_CLI():
 
     @staticmethod

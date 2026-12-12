@@ -7,6 +7,7 @@ import argparse
 from .GeneralUtilities import GeneralUtilities
 from .ScriptCollectionCore import ScriptCollectionCore
 from .SCLog import LogLevel
+from .OCIImages.OCIImageManager import OCIImageManager
 
 
 class CertificateUpdater:
@@ -39,7 +40,8 @@ class CertificateUpdater:
         self.__letsencrypt_archive_folder = os.path.join(self.__letsencrypt_folder, "archive")
         self.__log_folder = GeneralUtilities.resolve_relative_path("Logs/Overhead", self.__repository_folder)
         if certbot_image_address_with_tag is None:
-            certbot_image_address_with_tag="docker.io/certbot/certbot:latest"
+            certbot_tag=OCIImageManager.get_tag_for_internal_image("Certbot")
+            certbot_image_address_with_tag=f"docker.io/certbot/certbot:{certbot_tag}"
         self.__certbot_image_address_with_tag=certbot_image_address_with_tag
 
     @GeneralUtilities.check_arguments

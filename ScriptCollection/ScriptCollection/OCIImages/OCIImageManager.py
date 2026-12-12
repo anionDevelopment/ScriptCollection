@@ -108,7 +108,27 @@ class OCIImageManager:
     @GeneralUtilities.check_arguments
     def get_tag_for_image(self,repository:str,image_name:str)->str:
         repository_image_definition_file=self.get_repository_image_definition_file(repository)
-        for line in [f.split(";") for f in GeneralUtilities.read_nonempty_lines_from_file(repository_image_definition_file)[1:]]:
+        return OCIImageManager.__get_tag_from_image_definition_lines(GeneralUtilities.read_nonempty_lines_from_file(repository_image_definition_file),image_name)
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def load_internal_image_definition_lines()->list[str]:
+        """Returns the non-empty lines (including the header-line) of the image-definition-file which is bundled as package-resource with ScriptCollection.
+        This file is a copy of "<ScriptCollection-repository>/.ScriptCollection/OCIImages/ImageDefinition.csv" (see "Other/UpdateDependencies.py" of the
+        ScriptCollection-codeunit), so it contains the images which are used by ScriptCollection itself, independent of the repository it is used in."""
+        content=GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("OCIImages/ImageDefinition.csv"))
+        return [line for line in content.splitlines() if GeneralUtilities.string_has_content(line)]
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_tag_for_internal_image(image_name:str)->str:
+        """Returns the default-tag of the image as defined in the image-definition-file which is bundled as package-resource with ScriptCollection (see load_internal_image_definition_lines)."""
+        return OCIImageManager.__get_tag_from_image_definition_lines(OCIImageManager.load_internal_image_definition_lines(),image_name)
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def __get_tag_from_image_definition_lines(image_definition_lines:list[str],image_name:str)->str:
+        for line in [f.split(";") for f in image_definition_lines[1:]]:#the first line is the header-line
             if image_name==line[0]:
                 return line[2]
         raise ValueError(f"No tag defined for image \"{image_name}\".")

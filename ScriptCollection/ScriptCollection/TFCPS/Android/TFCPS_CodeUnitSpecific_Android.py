@@ -6,6 +6,7 @@ import requests
 from lxml import etree
 from ...GeneralUtilities import GeneralUtilities, Dependency
 from ...SCLog import LogLevel
+from ...AndroidTranslationsOrganizer import AndroidTranslationsOrganizer
 from ..TFCPS_CodeUnitSpecific_Base import TFCPS_CodeUnitSpecific_Base, TFCPS_CodeUnitSpecific_Base_CLI
 from ..TFCPS_RemoteBuild import RunnerOperatingSystem
 from .TFCPS_AndroidBuildTools import TFCPS_AndroidBuildTools
@@ -182,6 +183,17 @@ class TFCPS_CodeUnitSpecific_Android_Functions(TFCPS_CodeUnitSpecific_Base):
     def do_common_tasks(self, current_codeunit_version: str) -> None:
         self.do_common_tasks_base(current_codeunit_version)
         self.__set_version_in_build_file(self.get_version_of_project())
+
+    @GeneralUtilities.check_arguments
+    def organize_translations(self, cultures: list[str]) -> None:
+        """Maintains the XLIFF-files in "Other/Resources/Translations" out of the text-resources of the app and generates the
+        localized text-resources out of them (see AndroidTranslationsOrganizer). "cultures" are all available cultures
+        including "en", for example ["en", "de", "de-AT"]. Is meant to be called by "Other/CommonTasks.py"."""
+        self.tfcps_Tools_General.write_languages_as_resource(self.get_codeunit_folder(), cultures)
+        res_folder = os.path.join(self.get_gradle_project_folder(), "src", "main", "res")
+        xlf_folder = os.path.join(self.get_codeunit_folder(), "Other", "Resources", "Translations")
+        statistics = AndroidTranslationsOrganizer().organize_translations(self._protected_sc, res_folder, xlf_folder, cultures)
+        self._protected_sc.generate_translation_state_of_codeunit(statistics, self.get_codeunit_folder())
 
     @GeneralUtilities.check_arguments
     def generate_reference(self) -> None:

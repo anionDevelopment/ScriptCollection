@@ -1759,6 +1759,91 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         finally:
             GeneralUtilities.ensure_directory_does_not_exist(folder)
 
+    def test_sync_xlf2_files_trims_the_texts_of_every_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            base_file = os.path.join(folder, "messages.xlf")
+            language_file = os.path.join(folder, "messages.de.xlf")
+            self.__write_xliff2_file(base_file, None, "  Hello \n", None)
+            self.__write_xliff2_file(language_file, "de", "Hello", " Hallo ")
+
+            # act
+            ScriptCollectionCore().sync_xlf2_files("messages", ["de"], folder)
+
+            # assert
+            assert self.__read_segment_of_the_only_unit(base_file).find(f"{{{self.xliff2_namespace}}}source").text == "Hello"
+            segment = self.__read_segment_of_the_only_unit(language_file)
+            assert segment.find(f"{{{self.xliff2_namespace}}}target").text == "Hallo"
+            assert segment.get("state") == "translated"
+
+    def test_sync_xlf2_files_keeps_the_state_if_only_surrounding_whitespace_of_the_source_changed(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            sc = ScriptCollectionCore()
+            self.__write_xliff2_file(os.path.join(folder, "messages.xlf"), None, "Hello ", None)
+            language_file = os.path.join(folder, "messages.de.xlf")
+            self.__write_xliff2_file(language_file, "de", "Hello", "Hallo")
+
+            # act
+            sc.sync_xlf2_files("messages", ["de"], folder)
+
+            # assert
+            segment = self.__read_segment_of_the_only_unit(language_file)
+            assert segment.get("state") == "translated"
+            assert segment.find(f"{{{self.xliff2_namespace}}}source").text == "Hello"
+
+    def test_sync_xlf2_files_fills_untranslated_units_by_the_two_stage_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            self.__write_xliff2_file(os.path.join(folder, "messages.xlf"), None, "Hello", None)
+            for language in ["de", "de-AT", "fr", "fr-CH"]:
+                self.__write_xliff2_file(os.path.join(folder, f"messages.{language}.xlf"), language, "Hello", None)
+            self.__write_xliff2_file(os.path.join(folder, "messages.de.xlf"), "de", "Hello", "Hallo")
+
+            # act
+            ScriptCollectionCore().sync_xlf2_files("messages", ["de-AT", "de", "fr-CH", "fr"], folder)
+
+            # assert
+            for language, expected in [("de-AT", "Hallo"), ("fr", "Hello"), ("fr-CH", "Hello")]:
+                segment = self.__read_segment_of_the_only_unit(os.path.join(folder, f"messages.{language}.xlf"))
+                assert segment.find(f"{{{self.xliff2_namespace}}}target").text == expected, language
+                assert segment.get("state") == "initial", language
+
+    def test_sync_xlf2_files_updates_a_fallback_until_the_unit_is_translated(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            base_file = os.path.join(folder, "messages.xlf")
+            language_file = os.path.join(folder, "messages.de.xlf")
+            self.__write_xliff2_file(base_file, None, "Hello", None)
+            self.__write_xliff2_file(language_file, "de", "Hello", None)
+            sc = ScriptCollectionCore()
+            sc.sync_xlf2_files("messages", ["de"], folder)
+            self.__write_xliff2_file(base_file, None, "Good morning", None)
+
+            # act
+            sc.sync_xlf2_files("messages", ["de"], folder)
+
+            # assert
+            assert self.__read_segment_of_the_only_unit(language_file).find(f"{{{self.xliff2_namespace}}}target").text == "Good morning"
+
+    def test_sync_xlf2_files_leaves_only_lf_line_endings(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            base_file = os.path.join(folder, "messages.xlf")
+            language_file = os.path.join(folder, "messages.de.xlf")
+            self.__write_xliff2_file(base_file, None, "Hello", None)
+            self.__write_xliff2_file(language_file, "de", "Hello", "Hallo")
+            for file in (base_file, language_file):
+                content = GeneralUtilities.read_binary_from_file(file).replace(b"\r\n", b"\n")
+                GeneralUtilities.write_binary_to_file(file, content.replace(b"\n", b"\r\n"))
+
+            # act
+            ScriptCollectionCore().sync_xlf2_files("messages", ["de"], folder)
+
+            # assert
+            for file in (base_file, language_file):
+                assert b"\r" not in GeneralUtilities.read_binary_from_file(file)
+
     def test_sync_xlf2_files_keeps_a_translated_unit_whose_source_did_not_change(self) -> None:
         # arrange
         sc = ScriptCollectionCore()

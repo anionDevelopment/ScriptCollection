@@ -1,19 +1,7 @@
-from packaging.version import Version
-from ...GeneralUtilities import VersionEchelon
-from ..AbstractImageHandler import AbstractImageHandler
+from ..AbstractGitlabImageHandler import AbstractGitlabImageHandler
 
-class ImageHandlerGitlabEE(AbstractImageHandler):
-    """Recognizes the tags of GitLab ee (for example "18.5.1-ee.0"), so that they are not handled by a generic handler: an update of
-    GitLab must respect the required upgrade-stops, which is not implemented yet."""
+class ImageHandlerGitlabEE(AbstractGitlabImageHandler):
+    """Handles the tags of GitLab ee, for example "18.5.1-ee.0"."""
 
-    def can_handle(self,image_name:str,tag:str)->bool:
-        return "gitlab" in image_name.lower() and tag.endswith("-ee.0")
-
-    def tag_has_same_format(self,image_name:str,tag:str,reference_tag:str)->bool:
-        raise NotImplementedError(f"Updating the tag of image \"{image_name}\" (GitLab ee) is not implemented yet.")
-
-    def tag_to_version(self,image_name:str,tag:str)->Version:
-        raise NotImplementedError(f"Updating the tag of image \"{image_name}\" (GitLab ee) is not implemented yet.")
-
-    def get_default_echelon_for_update(self,image_name:str)->VersionEchelon:
-        return VersionEchelon.CustomAlgorithm
+    def _protected_get_edition(self)->str:
+        return "ee"

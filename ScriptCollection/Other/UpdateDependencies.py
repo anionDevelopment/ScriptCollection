@@ -24,6 +24,19 @@ def sync_bundled_dependency_versions():
         GeneralUtilities.ensure_directory_exists(os.path.dirname(target_file))
         shutil.copyfile(source_file, target_file)
 
+
+def sync_bundled_image_definition():
+    # The image-definitions (image-name, upstream-registry-address, default-tag) are maintained in '<repo>/.ScriptCollection/OCIImages/ImageDefinition.csv'
+    # as single source of truth. Copy this file into the package-resources so it is shipped with the wheel and can be read at runtime
+    # (e.g. by CertificateUpdater to get the tag of the certbot-image) via OCIImageManager.get_tag_for_internal_image.
+    folder_of_this_file = os.path.dirname(os.path.abspath(__file__))
+    source_file = GeneralUtilities.resolve_relative_path("../../.ScriptCollection/OCIImages/ImageDefinition.csv", folder_of_this_file)
+    target_file = GeneralUtilities.resolve_relative_path("../ScriptCollection/Resources/OCIImages/ImageDefinition.csv", folder_of_this_file)
+    GeneralUtilities.assert_file_exists(source_file)
+    GeneralUtilities.ensure_directory_exists(os.path.dirname(target_file))
+    shutil.copyfile(source_file, target_file)
+
+
 def parse_csharp_enum_entries(csharp_content: str) -> list[tuple[str, int, list[str]]]:
     # Parses the entries of a c#-enum. Returns for each entry its name, its value and the lines of its documentation-comment.
     entry_regex = re.compile(r"^(?P<name>[A-Za-z_][A-Za-z_0-9]*)\s*=\s*(?P<value>-?[0-9]+)\s*,?$")
@@ -86,6 +99,7 @@ def update_dependencies():
     tf:TFCPS_CodeUnitSpecific_Python_Functions=TFCPS_CodeUnitSpecific_Python_CLI.parse(__file__)
     tf.update_dependencies()
     sync_bundled_dependency_versions()
+    sync_bundled_image_definition()
     update_test_kinds()
 
 

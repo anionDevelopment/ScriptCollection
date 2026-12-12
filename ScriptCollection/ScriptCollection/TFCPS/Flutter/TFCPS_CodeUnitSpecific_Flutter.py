@@ -545,32 +545,7 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
         absolute_arb_folder=os.path.join(self.get_codeunit_folder(),arb_folder)#original flutter arb files
         xlf_folder=os.path.join(self.get_codeunit_folder(),"Other","Resources","Translations")#here should xlf files be stored like in E:\Data\Projects\ConSurv\ConSurvFrontend\Other\Resources\Translations: messages.xlf (with english texts), and messages.de.xlf, messages.fr.xlf, etc with the translations
         statistics=ArbTranslationsOrganizer().organize_translations(self._protected_sc,absolute_arb_folder,xlf_folder,translated_languages)
-        target_file=os.path.join(xlf_folder,"TranslationState.json")
-        self._protected_sc.generate_translation_state_diagram(statistics,target_file)
-
-    @GeneralUtilities.check_arguments
-    def translate_safe(self, base_language: str = "en", throw_if_no_credentials: bool = False) -> None:
-        """Translates every not-yet-translated segment of Other/Resources/Translations/messages.<language>.xlf via
-        LibreTranslate, if a translation-service is configured. The translation-service can be configured by creating
-        a file at ~/.ScriptCollection/GlobalCache/TranslationServiceProperties.txt with the content
-        "LibreTranslateAPI=your_api_server_url" (matching TFCPS_CodeUnitSpecific_NodeJS_Functions.translate_safe).
-        If no translation-service is configured nothing is translated, or a ValueError is raised if throw_if_no_credentials is set."""
-        translationservice_file = os.path.join(self._protected_sc.get_global_cache_folder(), "TranslationServiceProperties.txt")
-        api_server: str | None = None
-        if os.path.isfile(translationservice_file):
-            for line in GeneralUtilities.read_nonempty_lines_from_file(translationservice_file):
-                if line.startswith("LibreTranslateAPI="):
-                    api_server = line.replace("LibreTranslateAPI=", "").strip()
-        if api_server is None:
-            if throw_if_no_credentials:
-                raise ValueError(
-                    "No translation-service configured. Please create a file at "
-                    "~/.ScriptCollection/TranslationServiceProperties.txt with the content "
-                    "'LibreTranslateAPI=your_api_server_url' to enable automatic translation of xlf-files."
-                )
-        else:
-            xlf_folder = os.path.join(self.get_codeunit_folder(), "Other", "Resources", "Translations")
-            self._protected_sc.translate_xlf_files_in_folder(xlf_folder, base_language, api_server)
+        self._protected_sc.generate_translation_state_of_codeunit(statistics, self.get_codeunit_folder())
 
     @GeneralUtilities.check_arguments
     def do_common_tasks(self,current_codeunit_version:str,package_name:str )-> None:
