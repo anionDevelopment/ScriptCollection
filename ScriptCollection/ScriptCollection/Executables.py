@@ -1393,13 +1393,15 @@ def AddImageToCustomRegistry()->int:
     parser.add_argument('-t', '--tag', required=False,default="latest")
     parser.add_argument('-u', '--username', required=False,default=None)
     parser.add_argument('-p', '--password', required=False,default=None)
+    parser.add_argument('-f', '--platforms', required=False,default=None, help="Comma-separated list of the platforms which are copied, for example \"linux/amd64,linux/arm64\". All platforms are copied if this argument is not given.")
     verbosity_values = ", ".join(f"{lvl.value}={lvl.name}" for lvl in LogLevel)
     parser.add_argument('-v', '--verbosity', required=False, default=3, help=f"Sets the loglevel. Possible values: {verbosity_values}")
     args = parser.parse_args()
     sc:ScriptCollectionCore=ScriptCollectionCore()
     verbosity=int(args.verbosity)
     sc.log.loglevel=LogLevel(verbosity)
-    sc.add_image_to_custom_docker_image_registry(args.remotehub,args.imagenameonremotehub,args.ownregistryaddress,args.imagenameonownregistry,args.tag,args.username,args.password)
+    platforms:list[str]=None if args.platforms is None else [platform.strip() for platform in args.platforms.split(",")]
+    sc.add_image_to_custom_docker_image_registry(args.remotehub,args.imagenameonremotehub,args.ownregistryaddress,args.imagenameonownregistry,args.tag,args.username,args.password,platforms)
     return 0
 
 def SearchForSecrets() -> int:
