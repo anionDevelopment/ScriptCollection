@@ -37,9 +37,9 @@ Non-Goals: transmitting messages or titles; reporting resume commands; non-inter
 | opencode (1.19.0)      | `~/.config/opencode/plugins/scrais-agent-status.js`             | `session.status` not `idle`, `permission.replied` | `permission.asked`                                                                                                                              | `session.status` `idle` | documentation, observations of third parties |
 | vibe (2.26.1)          | `~/.vibe/hooks.toml`                                            | `pre_tool`, `post_tool`                           | none                                                                                                                                            | `post_agent`            | documentation, source of the version         |
 
-   Managed hooks are used for codex because they are trusted by policy; user hooks would need an interactive trust decision. This replaces the former plan with a trust hash. The feature flag is not needed, because hooks are enabled by default.
+Managed hooks are used for codex because they are trusted by policy; user hooks would need an interactive trust decision. This replaces the former plan with a trust hash. The feature flag is not needed, because hooks are enabled by default.
 
-   Known limits, documented per agent:
+Known limits, documented per agent:
 
    - vibe has no event for prompt submission, so `working` starts with the first tool call and a turn without a tool shows no `working`.
    - vibe has no event for an approval request. `pre_tool` runs before the approval prompt, so `blocked` can not be reported and the state stays `working` while vibe waits for approval.
