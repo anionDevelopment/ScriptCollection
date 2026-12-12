@@ -42,7 +42,7 @@ from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.1"
+version = "5.1.2"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
