@@ -34,7 +34,7 @@ def create_registry_client(responses: dict[str, FakeResponse], credentials: list
     result = OCIRegistryClient(sc)
     sent_requests: list[tuple[str, str]] = []
 
-    def send_get_request(url: str, authorization_header: str) -> FakeResponse:
+    def send_get_request(url: str, authorization_header: str, accept: str) -> FakeResponse:  # pylint: disable=unused-argument
         sent_requests.append((url, authorization_header))
         if authorization_header is not None and f"{url} (authorized)" in responses:
             return responses[f"{url} (authorized)"]
@@ -114,3 +114,49 @@ class OCIRegistryClientTests(unittest.TestCase):
         # act & assert
         with self.assertRaises(Exception):
             registry_client.get_tags("myregistry.example.com/debian")
+
+    def test_platforms_of_an_image_index_are_returned_normalized_and_without_attestations(self) -> None:
+        # arrange
+        url = "https://myregistry.example.com/v2/alpine/manifests/3.23.2"
+        image_index = {"manifests": [
+            {"digest": "sha256:a", "platform": {"os": "linux", "architecture": "amd64"}},
+            {"digest": "sha256:b", "platform": {"os": "unknown", "architecture": "unknown"}, "annotations": {"vnd.docker.reference.type": "attestation-manifest"}},
+            {"digest": "sha256:c", "platform": {"os": "linux", "architecture": "arm64", "variant": "v8"}},
+            {"digest": "sha256:d", "platform": {"os": "linux", "architecture": "arm", "variant": "v7"}},
+        ]}
+        responses = {
+            url: FakeResponse(401, {}, {"WWW-Authenticate": 'Basic realm="Registry"'}),
+            f"{url} (authorized)": FakeResponse(200, image_index),
+        }
+        registry_client, sent_requests = create_registry_client(responses, [])
+
+        # act
+        actual_result = registry_client.get_platforms("myregistry.example.com/alpine", "3.23.2", ("user", "password"))
+
+        # assert
+        self.assertEqual(["linux/amd64", "linux/arm/v7", "linux/arm64"], actual_result)
+        self.assertEqual((url, "Basic dXNlcjpwYXNzd29yZA=="), sent_requests[1])
+
+    def test_platform_of_a_single_platform_image_is_read_from_its_configuration(self) -> None:
+        # arrange
+        manifest_url = "https://registry-1.docker.io/v2/aniondev/scbuilder/manifests/v1.2.13"
+        configuration_url = "https://registry-1.docker.io/v2/aniondev/scbuilder/blobs/sha256:config"
+        responses = {
+            manifest_url: FakeResponse(200, {"config": {"digest": "sha256:config"}, "layers": []}),
+            configuration_url: FakeResponse(200, {"os": "linux", "architecture": "amd64"}),
+        }
+        registry_client = create_registry_client(responses, [])[0]
+
+        # act
+        actual_result = registry_client.get_platforms("docker.io/aniondev/scbuilder", "v1.2.13", None)
+
+        # assert
+        self.assertEqual(["linux/amd64"], actual_result)
+
+    def test_platforms_are_normalized_like_docker_does_it(self) -> None:
+        # act & assert
+        self.assertEqual("linux/arm64", OCIRegistryClient.normalize_platform("linux/arm64/v8"))
+        self.assertEqual("linux/arm64", OCIRegistryClient.normalize_platform(" Linux/ARM64 "))
+        self.assertEqual("linux/arm/v7", OCIRegistryClient.normalize_platform("linux/arm/v7"))
+        with self.assertRaises(ValueError):
+            OCIRegistryClient.normalize_platform("amd64")
