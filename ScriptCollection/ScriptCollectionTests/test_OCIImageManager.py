@@ -191,3 +191,27 @@ class OCIImageManagerTests(unittest.TestCase):
             # assert
             self.assertEqual("myregistry.example.com/mariadb", actual_result)
             self.assertEqual([], availability_checks)
+
+    def test_tag_of_internal_image_is_returned(self) -> None:
+        # act
+        actual_result = OCIImageManager.get_tag_for_internal_image("Certbot")
+
+        # assert
+        self.assertRegex(actual_result, r"^v\d+\.\d+\.\d+$")
+
+    def test_tag_of_unknown_internal_image_is_not_returned(self) -> None:
+        # act & assert
+        with self.assertRaises(ValueError):
+            OCIImageManager.get_tag_for_internal_image("UnknownImage")
+
+    def test_internal_image_definition_is_in_sync_with_the_image_definition_of_the_repository(self) -> None:
+        # arrange
+        #the bundled image-definition-file is a copy of the image-definition-file of this repository (see "Other/UpdateDependencies.py").
+        repository_image_definition_file = GeneralUtilities.resolve_relative_path("../../.ScriptCollection/OCIImages/ImageDefinition.csv", os.path.dirname(os.path.abspath(__file__)))
+        expected_result = GeneralUtilities.read_nonempty_lines_from_file(repository_image_definition_file)
+
+        # act
+        actual_result = OCIImageManager.load_internal_image_definition_lines()
+
+        # assert
+        self.assertEqual(expected_result, actual_result)

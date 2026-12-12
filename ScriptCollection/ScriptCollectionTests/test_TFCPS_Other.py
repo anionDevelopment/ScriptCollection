@@ -1607,6 +1607,46 @@ items:
     def __get_logged_warnings(log) -> list[str]:
         return [call.args[0] for call in log.call_args_list if 1 < len(call.args) and call.args[1] == LogLevel.Warning]
 
+    def test_do_project_linting_formats_the_not_git_ignored_markdown_files_of_the_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as repository:
+            # arrange
+            sc = ScriptCollectionCore()
+            sc.run_program_argsasarray("git", ["init"], repository)
+            GeneralUtilities.write_text_to_file(os.path.join(repository, ".gitignore"), "Ignored.md\n")
+            for file in ["File.md", "Ignored.md"]:
+                GeneralUtilities.write_text_to_file(os.path.join(repository, file), "-a\n")
+            project_linting = TFCPS_ProjectLinting(sc)
+
+            # act
+            with patch.object(project_linting, "_TFCPS_ProjectLinting__run_codespell"):
+                project_linting.do_project_linting(repository)
+
+            # assert
+            self.assertEqual("- a\n", GeneralUtilities.read_text_from_file(os.path.join(repository, "File.md")))
+            self.assertEqual("-a\n", GeneralUtilities.read_text_from_file(os.path.join(repository, "Ignored.md")))
+
+    def test_do_project_linting_does_not_format_the_markdown_files_generated_by_openspec(self) -> None:
+        with tempfile.TemporaryDirectory() as repository:
+            # arrange
+            sc = ScriptCollectionCore()
+            sc.run_program_argsasarray("git", ["init"], repository)
+            openspec_skill_files = [os.path.join(repository, tool_folder, "skills", "openspec-explore", "SKILL.md") for tool_folder in [".agents", ".claude"]]
+            other_skill_file = os.path.join(repository, ".agents", "skills", "product-knowledge", "SKILL.md")
+            for file in openspec_skill_files + [other_skill_file]:
+                GeneralUtilities.ensure_directory_exists(os.path.dirname(file))
+                GeneralUtilities.write_text_to_file(file, "-a\n")
+            project_linting = TFCPS_ProjectLinting(sc)
+
+            # act
+            with patch.object(project_linting, "_TFCPS_ProjectLinting__run_codespell"):
+                project_linting.do_project_linting(repository)
+
+            # assert
+            #every build regenerates the files of openspec, so formatting them would change them again in every build.
+            for file in openspec_skill_files:
+                self.assertEqual("-a\n", GeneralUtilities.read_text_from_file(file))
+            self.assertEqual("- a\n", GeneralUtilities.read_text_from_file(other_skill_file))
+
     def test_check_security_txt_file_warns_if_the_file_does_not_exist(self) -> None:
         with tempfile.TemporaryDirectory() as repository:
             # arrange

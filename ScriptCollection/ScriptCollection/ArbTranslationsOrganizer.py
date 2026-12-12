@@ -1,8 +1,8 @@
 import json
 import os
-import xml.etree.ElementTree as ET
 from .GeneralUtilities import GeneralUtilities
 from .ScriptCollectionCore import ScriptCollectionCore
+from .XliffHelper import XliffHelper
 
 
 class ARBTranslationHelper:
@@ -11,8 +11,8 @@ class ARBTranslationHelper:
     used to synchronize them. See ArbTranslationsOrganizer for the algorithm these are used by.
     """
 
-    _XLIFF2_NAMESPACE = "urn:oasis:names:tc:xliff:document:2.0"
-    _FILE_ID = "flutterl10n"
+    FileId = "flutterl10n"
+    Original = "app_en.arb"
 
     @staticmethod
     def arb_file_path(arb_folder: str, language: str) -> str:
@@ -58,9 +58,9 @@ class ARBTranslationHelper:
         does not exist yet."""
         if not os.path.isfile(xlf_file):
             return {}
-        ns = {"x": cls._XLIFF2_NAMESPACE}
+        ns = {"x": XliffHelper.Namespace}
         messages: dict[str, str] = {}
-        for unit in ET.parse(xlf_file).getroot().findall(".//x:unit", ns):
+        for unit in XliffHelper.read_units(xlf_file):
             segment = unit.find("x:segment", ns)
             if segment is None:
                 continue
@@ -70,36 +70,6 @@ class ARBTranslationHelper:
             if text is not None:
                 messages[unit.get("id")] = text
         return messages
-
-    @classmethod
-    def build_unit(cls, unit_id: str, source: str, target: str | None) -> ET.Element:
-        """An XLIFF <unit> with the given id and source-text; state="translated" with the given <target> if target is
-        given, otherwise state="initial" without a <target>."""
-        unit = ET.Element(f"{{{cls._XLIFF2_NAMESPACE}}}unit", {"id": unit_id})
-        segment = ET.SubElement(unit, f"{{{cls._XLIFF2_NAMESPACE}}}segment")
-        ET.SubElement(segment, f"{{{cls._XLIFF2_NAMESPACE}}}source").text = source
-        if target is None:
-            segment.set("state", "initial")
-        else:
-            segment.set("state", "translated")
-            ET.SubElement(segment, f"{{{cls._XLIFF2_NAMESPACE}}}target").text = target
-        return unit
-
-    @classmethod
-    def write_xliff2_file(cls, file: str, src_lang: str, trg_lang: str | None, units: list[ET.Element]) -> None:
-        """(Over)writes an XLIFF 2.0 file at "file" from scratch, containing exactly the given units."""
-        ET.register_namespace("", cls._XLIFF2_NAMESPACE)
-        attributes = {"version": "2.0", "srcLang": src_lang}
-        if trg_lang is not None:
-            attributes["trgLang"] = trg_lang
-        root = ET.Element(f"{{{cls._XLIFF2_NAMESPACE}}}xliff", attributes)
-        file_element = ET.SubElement(root, f"{{{cls._XLIFF2_NAMESPACE}}}file", {"id": cls._FILE_ID, "original": "app_en.arb"})
-        for unit in units:
-            file_element.append(unit)
-        tree = ET.ElementTree(root)
-        ET.indent(tree, space="  ")
-        with open(file, "wb") as f:#binary mode (as opposed to passing the filename directly to tree.write): guarantees LF line-endings regardless of the OS' default line-ending, since binary mode never translates "\n" to "\r\n".
-            tree.write(f, encoding="utf-8", xml_declaration=True)
 
 
 class ArbTranslationsOrganizer:
@@ -144,8 +114,8 @@ class ArbTranslationsOrganizer:
             if os.path.isfile(xlf_file):
                 continue
             arb_messages=ARBTranslationHelper.read_arb_messages(ARBTranslationHelper.arb_file_path(arb_folder,language))
-            units=[ARBTranslationHelper.build_unit(key,value,arb_messages.get(key)) for key,value in english_messages.items()]
-            ARBTranslationHelper.write_xliff2_file(xlf_file,self.BaseLanguage,language,units)
+            units=[XliffHelper.build_unit(key,value,arb_messages.get(key)) for key,value in english_messages.items()]
+            XliffHelper.write_xliff2_file(xlf_file,self.BaseLanguage,language,ARBTranslationHelper.FileId,ARBTranslationHelper.Original,units)
 
     def __clean_up_arb_files(self,arb_folder:str,languages:list[str]):
         #after this function all arb files should only contain message-keys which are contained in app_en.arb. (texts which are not in app_en.arb anymore should be removed in the other arb files)
@@ -157,8 +127,8 @@ class ArbTranslationsOrganizer:
     def __write_arb_entries_to_xlf_files(self,arb_folder:str,xlf_folder:str):
         #after this function all texts from arb_en.arb should be in messages.xlf (do not touch other files than these two in the other steps) replace the entire message content of all entries in xlf. arb_en.arb defines all "true" entries and this is the only source of truth. so messages.xlf should contain these and only these entries. simple algorithm: remove the entire content from messages.xlf, then for each entry in arb_en.arb create a new entry in messages.xlf with the same message-key and the same message-value.
         english_messages=ARBTranslationHelper.read_arb_messages(ARBTranslationHelper.arb_file_path(arb_folder,self.BaseLanguage))
-        units=[ARBTranslationHelper.build_unit(key,value,None) for key,value in english_messages.items()]
-        ARBTranslationHelper.write_xliff2_file(ARBTranslationHelper.base_xlf_file_path(xlf_folder),self.BaseLanguage,None,units)
+        units=[XliffHelper.build_unit(key,value,None) for key,value in english_messages.items()]
+        XliffHelper.write_xliff2_file(ARBTranslationHelper.base_xlf_file_path(xlf_folder),self.BaseLanguage,None,ARBTranslationHelper.FileId,ARBTranslationHelper.Original,units)
 
     def __sync_xlf_files(self,sc:ScriptCollectionCore,xlf_folder:str,languages:list[str])->dict[str,dict[int,float]]:
         #sync xlf-files. after this function the xlf files should be synchronized in that way that all xlf-files do have all values, does not matter if translated or untranslated (even if the xlf file for other languages than english should state it if a text is not translated in the usual way it is stated in xlf files). also ensure that the messages.<language>.xlf files do not have message-keys which are not contained in messages.xlf

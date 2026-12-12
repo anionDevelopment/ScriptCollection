@@ -32,7 +32,7 @@ class TFCPS_CodeUnitSpecific_NodeJS_Functions(TFCPS_CodeUnitSpecific_Base):
     @GeneralUtilities.check_arguments
     def linting(self) -> None:
         codeunit_folder = self.get_codeunit_folder()
-        self._protected_sc.normalize_invisible_characters_of_files_in_folder(codeunit_folder, ["ts", "js", "css", "scss", "sass"])
+        self._protected_sc.normalize_invisible_characters_of_files_in_folder(codeunit_folder, ["ts", "tsx", "js", "css", "scss", "sass"])
         # The OpenAPI-generator writes its '.openapi-generator/FILES' metadata-file with the host's native
         # line-endings (CRLF on Windows, LF on Linux). Normalize it to LF like the other generated text-files
         # so the committed file does not drift between build-hosts.
@@ -239,30 +239,7 @@ class TFCPS_CodeUnitSpecific_NodeJS_Functions(TFCPS_CodeUnitSpecific_Base):
         self.__ensure_translations_exist(translated_languages)
         translations_folder=os.path.join(self.get_codeunit_folder(),"Other","Resources","Translations")
         statistics=self._protected_sc.sync_xlf2_files("messages",translated_languages,translations_folder)
-        target_file=os.path.join(translations_folder,"TranslationState.json")
-        self._protected_sc.generate_translation_state_diagram(statistics,target_file)
-
-    @GeneralUtilities.check_arguments
-    def translate_safe(self,base_language:str="en", throw_if_no_credentials:bool=False)->None:
-        """Translates XLF files if a translation service is configured. The translation service can be configured by creating a file at ~/.ScriptCollection/GlobalCache/TranslationServiceProperties.txt with the content 'LibreTranslateAPI=your_api_server_url'. If no translation service is configured nothing is translated, or a ValueError is raised if throw_if_no_credentials is set."""
-        translationservice_file:str=self._protected_sc.get_global_cache_folder()+"/TranslationServiceProperties.txt"
-        api_server:str=None
-        if os.path.isfile(translationservice_file):
-            lines=GeneralUtilities.read_nonempty_lines_from_file(translationservice_file)
-            for line in lines:
-                if line.startswith("LibreTranslateAPI="):
-                    api_server=line.replace("LibreTranslateAPI=","").strip()
-        if api_server is None:
-            if throw_if_no_credentials:
-                raise ValueError("No translation service configured. Please create a file at ~/.ScriptCollection/TranslationServiceProperties.txt with the content 'LibreTranslateAPI=your_api_server_url' to enable automatic translation of XLF files.")
-        else:
-            self.translate(api_server,base_language)
-
-
-    @GeneralUtilities.check_arguments
-    def translate(self,api_server:str,base_language:str="en")->None:
-        folder:str=os.path.join(self.get_codeunit_folder(),"Other","Resources","Translations")
-        self._protected_sc.translate_xlf_files_in_folder(folder, base_language, api_server)
+        self._protected_sc.generate_translation_state_of_codeunit(statistics, self.get_codeunit_folder())
 
 class TFCPS_CodeUnitSpecific_NodeJS_CLI:
 
