@@ -1,6 +1,8 @@
+import io
 import os
 import re
 import shutil
+import zipfile
 import requests
 from ScriptCollection.GeneralUtilities import GeneralUtilities
 from ScriptCollection.TFCPS.Python.TFCPS_CodeUnitSpecific_Python import TFCPS_CodeUnitSpecific_Python_Functions,TFCPS_CodeUnitSpecific_Python_CLI
@@ -97,7 +99,7 @@ class UpdateDependencies:
         GeneralUtilities.write_text_to_file(target_file, self.__generate_test_kind_file_content(entries))
 
 
-    def __add_data_from_country_information(self, filename: str):
+    def __add_csv_data_from_country_information(self, filename: str):
         # The country- and language-data is maintained in CountryInformation as single source of truth. Store it as package-resource
         # so that it is shipped with the wheel and can be read at runtime via GeneralUtilities._internal_load_resource.
         source_url = f"{self.country_information_data_base_url}/{filename}"
@@ -110,11 +112,23 @@ class UpdateDependencies:
         GeneralUtilities.ensure_file_exists(target_file)
         GeneralUtilities.write_text_to_file(target_file, response.content.decode("utf-8"))
 
+    def __add_zip_data_from_country_information(self, filename: str):
+        # Like __add_csv_data_from_country_information, but for binary zip-files which are stored as they are.
+        source_url = f"{self.country_information_data_base_url}/{filename}"
+        folder_of_this_file = os.path.dirname(os.path.abspath(__file__))
+        target_file = GeneralUtilities.resolve_relative_path(f"../ScriptCollection/Resources/CountryInformation/{filename}", folder_of_this_file)
+        response = requests.get(source_url, timeout=30)
+        response.raise_for_status()
+        if not zipfile.is_zipfile(io.BytesIO(response.content)):
+            raise ValueError(f"\"{source_url}\" is not a valid zip-file.")
+        GeneralUtilities.ensure_file_exists(target_file)
+        GeneralUtilities.write_binary_to_file(target_file, response.content)
 
     def __add_country_information(self):
-        self.__add_data_from_country_information("Countries.csv")
-        self.__add_data_from_country_information("FrameworkNotationsOfLanguages.csv")
-        self.__add_data_from_country_information("Languages.csv")
+        self.__add_csv_data_from_country_information("Countries.csv")
+        self.__add_csv_data_from_country_information("FrameworkNotationsOfLanguages.csv")
+        self.__add_csv_data_from_country_information("Languages.csv")
+        self.__add_zip_data_from_country_information("Flags.zip")
 
     def update_dependencies(self):
         tf:TFCPS_CodeUnitSpecific_Python_Functions=TFCPS_CodeUnitSpecific_Python_CLI.parse(__file__)

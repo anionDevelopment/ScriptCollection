@@ -17,6 +17,12 @@ class OCIRegistryClient:
     __docker_hub_api_host: str = "registry-1.docker.io"
     __page_size: int = 1000
     __timeout_in_seconds: int = 30
+    __accepted_manifest_media_types: str = ",".join([
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+        "application/vnd.oci.image.manifest.v1+json",
+        "application/vnd.docker.distribution.manifest.v2+json",
+    ])
 
     def __init__(self, sc: ScriptCollectionCore):
         self.__sc = sc
@@ -48,27 +54,83 @@ class OCIRegistryClient:
         ScriptCollectionCore.get_docker_registry_credentials_from_environment_variables) then they are used, otherwise the registry is
         accessed anonymously."""
         host, repository = self.split_registry_address(registry_address)
-        api_host = OCIRegistryClient.__docker_hub_api_host if host == OCIRegistryClient.__docker_hub_address else host
+        api_host = self.__get_api_host(host)
         credentials = self.__get_credentials(host)
         result: list[str] = []
         url = f"https://{api_host}/v2/{repository}/tags/list?n={OCIRegistryClient.__page_size}"
         authorization_header: str = None
         while url is not None:
-            response = self.send_get_request(url, authorization_header)
-            if response.status_code == 401 and authorization_header is None:
-                authorization_header = self.__get_authorization_header(response.headers.get("WWW-Authenticate"), credentials)
-                response = self.send_get_request(url, authorization_header)
-            response.raise_for_status()
+            response, authorization_header = self.__send_authorized_get_request(url, authorization_header, credentials, None)
             result.extend(response.json().get("tags") or [])
             url = self.__get_url_of_next_page(api_host, response)
         return result
 
     @GeneralUtilities.check_arguments
-    def send_get_request(self, url: str, authorization_header: str) -> requests.Response:
+    def get_platforms(self, registry_address: str, tag: str, credentials: tuple[str, str]) -> list[str]:
+        """Returns the platforms (normalized, see normalize_platform, for example "linux/amd64" or "linux/arm/v7") of the image which is
+        located at the given image-address (without tag) with the given tag, sorted and without duplicates.
+        Attestation-manifests (which are contained in the image-index of images built with buildx) are not platforms, so they are ignored.
+        If credentials is None then the credentials which are defined for the registry on this machine (see get_tags) are used."""
+        host, repository = self.split_registry_address(registry_address)
+        api_host = self.__get_api_host(host)
+        if credentials is None:
+            credentials = self.__get_credentials(host)
+        response, authorization_header = self.__send_authorized_get_request(f"https://{api_host}/v2/{repository}/manifests/{tag}", None, credentials, OCIRegistryClient.__accepted_manifest_media_types)
+        manifest: dict = response.json()
+        platforms: set[str] = set()
+        if "manifests" in manifest:
+            for child in manifest["manifests"]:
+                annotations: dict = child.get("annotations") or {}
+                if annotations.get("vnd.docker.reference.type") != "attestation-manifest":
+                    platforms.add(OCIRegistryClient.__platform_to_string(child.get("platform") or {}))
+        else:
+            #a single-platform-image does not declare its platform in the manifest but in its configuration.
+            response, authorization_header = self.__send_authorized_get_request(f"https://{api_host}/v2/{repository}/blobs/{manifest['config']['digest']}", authorization_header, credentials, None)
+            platforms.add(OCIRegistryClient.__platform_to_string(response.json()))
+        return sorted(platforms)
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def normalize_platform(platform: str) -> str:
+        """Returns the given platform (os/architecture[/variant], for example "linux/arm64/v8") in the normalized form which docker uses
+        for matching platforms: lowercase and without the default-variant "v8" of arm64 (so "linux/arm64/v8" and "linux/arm64" are the same platform)."""
+        parts = platform.strip().lower().split("/")
+        GeneralUtilities.assert_condition(len(parts) in (2, 3) and all(GeneralUtilities.string_has_content(part) for part in parts), f"\"{platform}\" is not a platform in the format os/architecture[/variant].")
+        if len(parts) == 3 and parts[1] == "arm64" and parts[2] == "v8":
+            parts = parts[:2]
+        return "/".join(parts)
+
+    @staticmethod
+    def __platform_to_string(platform: dict) -> str:
+        """Returns the normalized platform-string of a platform-object of the oci-image-spec (as contained in an image-index or in the configuration of an image)."""
+        parts = [str(platform.get("os")), str(platform.get("architecture"))]
+        if GeneralUtilities.string_has_content(platform.get("variant")):
+            parts.append(platform["variant"])
+        return OCIRegistryClient.normalize_platform("/".join(parts))
+
+    @GeneralUtilities.check_arguments
+    def __get_api_host(self, host: str) -> str:
+        return OCIRegistryClient.__docker_hub_api_host if host == OCIRegistryClient.__docker_hub_address else host
+
+    @GeneralUtilities.check_arguments
+    def __send_authorized_get_request(self, url: str, authorization_header: str, credentials: tuple[str, str], accept: str) -> tuple[requests.Response, str]:
+        """Sends a get-request and authenticates if the registry requires it. Returns the (successful) response and the authorization-header
+        which can be reused for further requests to the same repository."""
+        response = self.send_get_request(url, authorization_header, accept)
+        if response.status_code == 401 and authorization_header is None:
+            authorization_header = self.__get_authorization_header(response.headers.get("WWW-Authenticate"), credentials)
+            response = self.send_get_request(url, authorization_header, accept)
+        response.raise_for_status()
+        return (response, authorization_header)
+
+    @GeneralUtilities.check_arguments
+    def send_get_request(self, url: str, authorization_header: str, accept: str) -> requests.Response:
         """Sends a get-request. This is the only function of this class which communicates with a server."""
         headers = {}
         if authorization_header is not None:
             headers["Authorization"] = authorization_header
+        if accept is not None:
+            headers["Accept"] = accept
         return requests.get(url, headers=headers, timeout=OCIRegistryClient.__timeout_in_seconds)
 
     @GeneralUtilities.check_arguments
@@ -93,7 +155,7 @@ class OCIRegistryClient:
         token_parameters = {key: value for key, value in parameters.items() if key in ("service", "scope")}
         token_url = f"{parameters['realm']}?{urlencode(token_parameters)}"
         token_authorization_header = None if credentials is None else self.__get_basic_authorization_header(credentials)
-        response = self.send_get_request(token_url, token_authorization_header)
+        response = self.send_get_request(token_url, token_authorization_header, None)
         response.raise_for_status()
         token_data = response.json()
         token = token_data.get("token") or token_data.get("access_token")

@@ -1186,6 +1186,33 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         # assert
         self.assertEqual("a\n\nb\n\nc\n\nd\n", result)
 
+    def test_format_markdown_content_ends_with_exactly_one_line_break(self) -> None:
+        for content in ["a\n\nb", "a\n\nb\n", "a\n\nb\n\n\n", "a\n\nb  \n \n\t\n", "a\n\nb\r\n\r\n"]:
+            with self.subTest(content=content):
+                # act
+                result = ScriptCollectionCore().format_markdown_content(content)
+
+                # assert
+                self.assertEqual("a\n\nb\n", result)
+
+    def test_format_markdown_content_ends_with_exactly_one_line_break_after_code_and_comments(self) -> None:
+        for content, expected in [("```sh\na\n```  \n\n", "```sh\na\n```\n"), ("```sh\na  \n\n", "```sh\na\n"), ("a\n<!-- b -->  \n\n", "a\n<!-- b -->\n")]:
+            with self.subTest(content=content):
+                # act
+                result = ScriptCollectionCore().format_markdown_content(content)
+
+                # assert
+                self.assertEqual(expected, result)
+
+    def test_format_markdown_content_keeps_content_without_visible_characters_empty(self) -> None:
+        for content in ["", "\n", " \n\t\n\n"]:
+            with self.subTest(content=content):
+                # act
+                result = ScriptCollectionCore().format_markdown_content(content)
+
+                # assert
+                self.assertEqual("", result)
+
     def test_format_markdown_content_inserts_empty_line_before_headings(self) -> None:
         # act
         result = ScriptCollectionCore().format_markdown_content("# Title\nText\n## Section\nText\n\n### Subsection\n")
@@ -1470,7 +1497,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
 
     def test_format_markdown_content_does_not_change_comments(self) -> None:
         # arrange
-        content = "<!-- some comment -->\n\n<!--\n  a  \n\n\n-b\n# c\n|d|e|\n|-|-|\n```\n>f\n-->\n\ntext <!-- g  \n\n\n-h -->\n\n> <!--\n>i\n> -->\n\n  <!-- never closed\n\n\n-j  \n"
+        content = "<!-- some comment -->\n\n<!--\n  a  \n\n\n-b\n# c\n|d|e|\n|-|-|\n```\n>f\n-->\n\ntext <!-- g  \n\n\n-h -->\n\n> <!--\n>i\n> -->\n\n  <!-- never closed\n\n\n-j  \nk\n"
 
         # act
         result = ScriptCollectionCore().format_markdown_content(content)

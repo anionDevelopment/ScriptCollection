@@ -13,33 +13,33 @@ The sensitive data are always either encrypted (in the container-file) or git-ig
 
 ScriptCollection provides 3 commands for this:
 
-| Command                          | What it does                                                                                                                                                                                                                                 |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Command                          | What it does                                                                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `scinitencryptedcontainerinrepo` | Creates a new container: creates the container-file as encrypted empty container and adds the line `<Name>;<Target>` to the definition-file (which is created if it does not exist). Fails if the name is already defined or if the container-file already exists. |
-| `scdecryptinrepo`                | Decrypts the container-file into the target-folder. Fails if the target-folder is not empty. In a git-repository the target-folder is added to `.gitignore` before anything is decrypted into it, if it is not git-ignored yet.               |
-| `scencryptinrepo`                | Encrypts the content of the target-folder into the container-file and deletes the content of the target-folder afterwards. If the content did not change, the container-file remains unchanged, so git does not show a change for it.       |
+| `scdecryptinrepo`                | Decrypts the container-file into the target-folder. Fails if the target-folder is not empty. In a git-repository the target-folder is added to `.gitignore` before anything is decrypted into it, if it is not git-ignored yet.                                    |
+| `scencryptinrepo`                | Encrypts the content of the target-folder into the container-file and deletes the content of the target-folder afterwards. If the content did not change, the container-file remains unchanged, so git does not show a change for it.                              |
 
 `scdecryptinrepo` and `scencryptinrepo` are reverse-functions of each other.
 
 Arguments:
 
-| Argument           | Required | Description                                                                                                                                         |
-| ------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-f`, `--folder`   | no       | Folder which contains the definition-file (usually the root-folder of the repository). Relative paths are resolved against the current working-directory. Default: `.` |
-| `-n`, `--name`     | yes      | Name of the container as defined in the definition-file.                                                                                            |
-| `-p`, `--password` | one of `-p` and `-i` | Password of the container.                                                                                                              |
-| `-i`, `--interactive` | one of `-p` and `-i` | Requests the password interactively (without echo). `scinitencryptedcontainerinrepo` requests it twice and fails if the inputs are not equal. |
-| `-t`, `--target`   | yes, only for `scinitencryptedcontainerinrepo` | Target-folder of the new container, relative to `--folder`. Is written to the column `Target` of the definition-file.          |
+| Argument              | Required                                       | Description                                                                                                                                                            |
+| --------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-f`, `--folder`      | no                                             | Folder which contains the definition-file (usually the root-folder of the repository). Relative paths are resolved against the current working-directory. Default: `.` |
+| `-n`, `--name`        | yes                                            | Name of the container as defined in the definition-file.                                                                                                               |
+| `-p`, `--password`    | one of `-p` and `-i`                           | Password of the container.                                                                                                                                             |
+| `-i`, `--interactive` | one of `-p` and `-i`                           | Requests the password interactively (without echo). `scinitencryptedcontainerinrepo` requests it twice and fails if the inputs are not equal.                          |
+| `-t`, `--target`      | yes, only for `scinitencryptedcontainerinrepo` | Target-folder of the new container, relative to `--folder`. Is written to the column `Target` of the definition-file.                                                  |
 
 ## Definition-file
 
 The containers are defined in `<folder>/.ScriptCollection/EncryptedFolders.csv`.
 The first line is the header. The columns are separated by semicolon:
 
-| Column   | Description                                                                                                                                                                  |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Column   | Description                                                                                                                                                                       |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Name`   | Name of the container. Used for the `--name`-argument and as file-name of the container-file. Must be unique in the file and must only contain letters, digits, `-`, `_` and `.`. |
-| `Target` | Relative path of the target-folder. Must be a subfolder of `<folder>`. Must not contain and must not be located inside of `.ScriptCollection/SensitiveDataContainer`.        |
+| `Target` | Relative path of the target-folder. Must be a subfolder of `<folder>`. Must not contain and must not be located inside of `.ScriptCollection/SensitiveDataContainer`.             |
 
 Example:
 

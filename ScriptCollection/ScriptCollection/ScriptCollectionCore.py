@@ -43,7 +43,7 @@ from .SCLog import SCLog, LogLevel
 from .XliffHelper import XliffHelper
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.2"
+version = "5.1.3"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -511,11 +511,22 @@ class ScriptCollectionCore:
         tag: str,
         registry_username: str,
         registry_password: str,
+        platforms: list[str],
     ) -> None:
+        """Copies the image with the given tag from the remote hub into the own registry.
+        platforms (for example ["linux/amd64", "linux/arm64"]) restricts the platforms of the image in the own registry; platforms which the
+        source-image does not provide are ignored, but at least one of them must be provided. If platforms is None then all platforms are copied.
+        If the tag already exists in the own registry then it is replaced."""
         registry_username, registry_password = self.__load_credentials_if_required_and_available(remote_hub, registry_username, registry_password)
         source_address = f"{remote_hub}/{imagename_on_remote_hub}:{tag}"
         target_address = f"{own_registry_address}/{imagename_on_own_registry}:{tag}"
-        self.run_program("docker", f"buildx imagetools create --tag {target_address} {source_address}", print_errors_as_information=True)#this does pull and push for each platform. docker writes the progress-output of the pull to std-err, so it must not be treated as error.
+        arguments = ["buildx", "imagetools", "create", "--tag", target_address]
+        if platforms is not None:
+            GeneralUtilities.assert_condition(0 < len(platforms), f"Empty platform-list given for image {source_address}.")
+            for platform in platforms:
+                arguments.extend(["--platform", platform])
+        arguments.append(source_address)
+        self.run_program_argsasarray("docker", arguments, print_errors_as_information=True)#this does pull and push for each platform. docker writes the progress-output of the pull to std-err, so it must not be treated as error.
 
 
     def get_tags_of_images_from_registry(self,registry_base_url:str,image:str,registry_username:str,registry_password:str)->list[str]:
