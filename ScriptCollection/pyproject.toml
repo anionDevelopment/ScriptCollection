@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scriptcollection"
-version = "5.1.6"
+version = "5.1.7"
 description = "The ScriptCollection is the place for reusable scripts."
 readme = { file = "ReadMe.md", content-type = "text/markdown" }
 license = "GPL-3.0-only"
@@ -29,7 +29,7 @@ classifiers = [
 dependencies = [
     "build>=1.6.1",
     "codespell>=2.4.3",
-    "CountryInformation>=1.0.19",
+    "CountryInformation>=1.0.20",
     "coverage>=7.18.0",
     "cryptography>=50.0.2",
     "cyclonedx-bom>=7.1.0",

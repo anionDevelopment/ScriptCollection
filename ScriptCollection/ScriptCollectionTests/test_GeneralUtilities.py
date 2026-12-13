@@ -1376,7 +1376,7 @@ class GeneralUtilitiesTests(unittest.TestCase):
     @staticmethod
     def __fake_country_information_resource(relative_path: str) -> bytes:
         contents = {
-            "CountryInformation/FrameworkNotationsOfLanguages.csv": "Austro-Bavarian German;;bar;de;de\nEnglish;en;eng;en;en\nFilipino;;fil;fil;fil\nGerman;de;deu;de;de\n\n",
+            "CountryInformation/FrameworkNotationsOfLanguages.csv": "Austro-Bavarian German;;bar;de;de;de\nEnglish;en;eng;en;en;en\nFilipino;;fil;fil;fil;fil\nGerman;de;deu;de;de;de\n\n",
             "CountryInformation/CommonForeignLanguagesInCountries.csv": "deu;AT,CH\neng;GB\n\n",
             "CountryInformation/Countries.csv": "Austria;AT;Republic of Austria;AUT;🇦🇹\nGermany;DE;Federal Republic of Germany;DEU;🇩🇪\n",
         }
@@ -1390,7 +1390,17 @@ class GeneralUtilitiesTests(unittest.TestCase):
             languages = GeneralUtilities.get_all_languages()
 
         # assert
-        assert languages == [("Austro-Bavarian German", "", "bar", "de", "de"), ("English", "en", "eng", "en", "en"), ("Filipino", "", "fil", "fil", "fil"), ("German", "de", "deu", "de", "de")]
+        assert languages == [("Austro-Bavarian German", "", "bar", "de", "de", "de"), ("English", "en", "eng", "en", "en", "en"), ("Filipino", "", "fil", "fil", "fil", "fil"), ("German", "de", "deu", "de", "de", "de")]
+
+    def test_get_common_supported_ui_languages_for_android_uses_android_notation_and_country_variants(self) -> None:
+        # arrange
+        with patch.object(GeneralUtilities, "_internal_load_resource", side_effect=GeneralUtilitiesTests.__fake_country_information_resource):
+
+            # act
+            languages = GeneralUtilities.get_common_supported_ui_languages_for_android(True)
+
+        # assert
+        assert languages == ["de", "en", "en-GB", "fil", "de-AT", "de-CH"]
 
     def test_get_all_languages_rejects_line_with_wrong_column_count(self) -> None:
         # arrange

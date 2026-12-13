@@ -60,6 +60,7 @@ class LanguageNotationKind(Enum):
     ISO639_3 = 1
     AngularNotation = 2
     FlutterNotation = 3
+    AndroidNotation = 4
 
 class GeneralUtilities:
 
@@ -1960,24 +1961,32 @@ class GeneralUtilities:
     def get_common_supported_ui_languages_for_flutter(include_common_country_variants: bool) -> list[str]:
         """Like get_common_supported_ui_languages_for_angular, but in the notation of Flutter."""
         return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.FlutterNotation, include_common_country_variants)
+
+    @staticmethod
+    @check_arguments
+    def get_common_supported_ui_languages_for_android(include_common_country_variants: bool) -> list[str]:
+        """Like get_common_supported_ui_languages_for_angular, but in the notation of Android (e.g. ["en", "en-GB", "de", "de-AT", "fil", ...]).
+        This is the notation which AndroidTranslationsOrganizer expects for the cultures."""
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.AndroidNotation, include_common_country_variants)
     
     @staticmethod
     @check_arguments
-    def get_all_languages() -> list[tuple[str, str, str, str, str]]:
+    def get_all_languages() -> list[tuple[str, str, str, str, str, str]]:
         """Returns all languages from the bundled package-resource "CountryInformation/FrameworkNotationsOfLanguages.csv" (see "Other/UpdateDependencies.py").
         Each tuple contains:
         - [0]: name of the language in English (e.g. "Afrikaans")
         - [1]: ISO 639-1 code of the language (e.g. "af")
         - [2]: ISO 639-3 code of the language (e.g. "afr")
         - [3]: notation of the language in Angular (e.g. "af")
-        - [4]: notation of the language in Flutter (e.g. "af")"""
+        - [4]: notation of the language in Flutter (e.g. "af")
+        - [5]: notation of the language in Android (e.g. "af")"""
         content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/FrameworkNotationsOfLanguages.csv"))
-        result: list[tuple[str, str, str, str, str]] = []
+        result: list[tuple[str, str, str, str, str, str]] = []
         for line in content.splitlines():
             if GeneralUtilities.string_has_content(line):
                 columns = line.split(";")
-                GeneralUtilities.assert_condition(len(columns) == 5, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 5 columns.")
-                result.append((columns[0], columns[1], columns[2], columns[3], columns[4]))
+                GeneralUtilities.assert_condition(len(columns) == 6, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 6 columns.")
+                result.append((columns[0], columns[1], columns[2], columns[3], columns[4], columns[5]))
         return result
 
     @staticmethod
@@ -2020,7 +2029,7 @@ class GeneralUtilities:
         all_languages = GeneralUtilities.get_all_languages()
         result=[]
 
-        def __get_language_short_name(language:tuple[str, str, str, str, str], tool:LanguageNotationKind)->str:
+        def __get_language_short_name(language:tuple[str, str, str, str, str, str], tool:LanguageNotationKind)->str:
             match tool:
                 case LanguageNotationKind.ISO639_1:
                     return language[1]
@@ -2030,6 +2039,8 @@ class GeneralUtilities:
                     return language[3]
                 case LanguageNotationKind.FlutterNotation:
                     return language[4]
+                case LanguageNotationKind.AndroidNotation:
+                    return language[5]
                 case _:
                     raise ValueError(f"Unknown language-tool: {tool}")
 
