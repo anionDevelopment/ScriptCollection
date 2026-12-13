@@ -188,9 +188,40 @@ class TFCPS_CodeUnitSpecific_CPP_Functions(TFCPS_CodeUnitSpecific_Base):
         # on another one can also see what was placed at Other/Resources/DependentCodeUnits, exactly as it would
         # see it building locally.
         codeunit_folder = self.get_codeunit_folder()
-        working_directory_in_container = "/workspace/" + os.path.relpath(source_folder, codeunit_folder).replace("\\", "/")
-        self._protected_sc.run_program_argsasarray("docker", ["run", "--rm", "-v", f"{codeunit_folder}:/workspace", "-w", working_directory_in_container, image, "/bin/sh", "-c", shell_script],
-                                                     source_folder, print_live_output=True)
+        own_container_id: str | None = self._protected_sc.get_own_container_id() if self.__is_running_in_container() else None
+        arguments = TFCPS_CodeUnitSpecific_CPP_Functions.get_docker_run_arguments(codeunit_folder, source_folder, image, shell_script, own_container_id)
+        self._protected_sc.run_program_argsasarray("docker", arguments, source_folder, print_live_output=True)
+
+    @staticmethod
+    @GeneralUtilities.check_arguments
+    def get_docker_run_arguments(codeunit_folder: str, source_folder: str, image: str, shell_script: str, own_container_id: str | None) -> list[str]:
+        """Returns the arguments for "docker run" which run shell_script in image with source_folder as working-directory.
+
+        own_container_id is the id of the container this process runs in, or None if it runs directly on a host.
+        Inside a container (for example a "scbuildcodeunits -c"-run) whose docker-socket is forwarded to the daemon of
+        the host, a bind-mount of the codeunit-folder would be resolved by that host-daemon, where the path of this
+        container does not exist: the daemon would silently create and mount an empty directory, so the build would
+        find no sourcecode (for example "make: No targets specified and no makefile found"). Therefore the own volumes
+        are shared via "--volumes-from", which exposes the codeunit to the sibling-container under the very same path
+        it has here. Directly on a host the bind-mount is correct and is therefore kept. This mirrors
+        TFCPS_CodeUnitSpecific_Flutter and TFCPS_VisualRegressionTests, which handle the identical situation the same
+        way."""
+        relative_source_folder = os.path.relpath(source_folder, codeunit_folder).replace("\\", "/").strip("/")
+        if own_container_id is None:
+            codeunit_folder_in_container = "/workspace"
+            mount_arguments = ["-v", f"{codeunit_folder}:{codeunit_folder_in_container}"]
+        else:
+            codeunit_folder_in_container = codeunit_folder.replace("\\", "/")
+            mount_arguments = ["--volumes-from", own_container_id]
+        working_directory_in_container = codeunit_folder_in_container if relative_source_folder in ("", ".") else f"{codeunit_folder_in_container}/{relative_source_folder}"
+        return ["run", "--rm"]+mount_arguments+["-w", working_directory_in_container, image, "/bin/sh", "-c", shell_script]
+
+    @GeneralUtilities.check_arguments
+    def __is_running_in_container(self) -> bool:
+        # The filesystem-marker is checked in addition to the convention-based environment-variable because a wrong
+        # result here does not only change a message but makes the sibling-container access the wrong folder (same
+        # check as in TFCPS_CodeUnitSpecific_Flutter).
+        return os.path.exists("/.dockerenv") or self._protected_sc.is_running_in_container()
 
     @GeneralUtilities.check_arguments
     def __collect_output_files(self, source_folder: str, patterns: list[str], artifact_name: str) -> None:
