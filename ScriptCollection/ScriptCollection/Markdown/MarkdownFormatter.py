@@ -39,13 +39,14 @@ class MarkdownFormatter:
         - Several consecutive empty lines are reduced to one empty line.
         - The line of the opening fence of a code-block does not contain whitespace behind the fence.
         - The closing fence of a code-block gets its own line.
-        Apart from the last two rules, code-snippets (fenced code-blocks and inline-code) are not changed, because there the
+        - The content ends with exactly one line-break which directly follows the last visible character, so whitespace
+          and empty lines at the end are removed, also if they belong to a code-snippet or a comment.
+        Apart from the last three rules, code-snippets (fenced code-blocks and inline-code) are not changed, because there the
         content is not markdown. The same applies to a YAML-front-matter, to "<pre>"-blocks and to the content of comments
         ("<!-- ... -->"). A line which begins with a comment is not changed at all.
         The result always uses LF as line-ending, also in code and comments, because this is not considered as
         formatting."""
         normalized_content = content.replace("\r\n", "\n").replace("\r", "\n")
-        ends_with_newline = normalized_content.endswith("\n")
         lines = self.__parse(normalized_content.removesuffix("\n"))
         self.__mark_lines_inside_of_inline_code(lines)
         self.__add_space_behind_list_markers(lines)
@@ -57,10 +58,18 @@ class MarkdownFormatter:
         lines = self.__ensure_empty_line_before_headings(lines)
         lines = self.__format_tables(lines)
         lines = self.__remove_duplicated_empty_lines(lines)
-        result = "\n".join(line.text for line in lines)
-        if ends_with_newline:
-            result += "\n"
+        result = self.__ensure_exactly_one_line_break_at_end("\n".join(line.text for line in lines))
         return (result, MarkdownValidator().get_warnings(lines))
+
+    @GeneralUtilities.check_arguments
+    def __ensure_exactly_one_line_break_at_end(self, content: str) -> str:
+        """Returns the content without the whitespace and the empty lines at its end, followed by exactly one line-break.
+        Content which consists only of whitespace has no last visible character the line-break could follow, so the
+        result is empty then."""
+        content_without_trailing_whitespace = content.rstrip()
+        if content_without_trailing_whitespace == "":
+            return ""
+        return content_without_trailing_whitespace + "\n"
 
     @GeneralUtilities.check_arguments
     def __parse(self, content: str) -> list[MarkdownLine]:
