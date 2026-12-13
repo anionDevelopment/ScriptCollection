@@ -1976,8 +1976,25 @@ class GeneralUtilities:
         for line in content.splitlines():
             if GeneralUtilities.string_has_content(line):
                 columns = line.split(";")
-                GeneralUtilities.assert_condition(len(columns) == 4, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 4 columns.")
-                result.append((columns[0], columns[1], columns[2], columns[3]))
+                GeneralUtilities.assert_condition(len(columns) == 5, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 5 columns.")
+                result.append((columns[0], columns[1], columns[2], columns[3], columns[4]))
+        return result
+
+    @staticmethod
+    @check_arguments
+    def get_common_foreign_languages_in_countries() -> dict[str, list[str]]:
+        """Returns the countries in which a language is commonly spoken although the country is not the origin of the language (e.g. {"deu": ["AT", "CH"], ...}).
+        The data is taken from the bundled package-resource "CountryInformation/CommonForeignLanguagesInCountries.csv" (see "Other/UpdateDependencies.py") which has the following columns:
+        ISO 639-3 code of the language;comma-separated list of ISO 3166-1 alpha-2 codes of the countries"""
+        content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/CommonForeignLanguagesInCountries.csv"))
+        result: dict[str, list[str]] = {}
+        for line in content.splitlines():
+            if GeneralUtilities.string_has_content(line):
+                columns = line.split(";")
+                GeneralUtilities.assert_condition(len(columns) == 2, f"Line \"{line}\" of CommonForeignLanguagesInCountries.csv does not have exactly 2 columns.")
+                language_iso639_3 = columns[0]
+                GeneralUtilities.assert_condition(language_iso639_3 not in result, f"Language \"{language_iso639_3}\" is contained more than once in CommonForeignLanguagesInCountries.csv.")
+                result[language_iso639_3] = [country for country in columns[1].split(",") if GeneralUtilities.string_has_content(country)]
         return result
     
     @staticmethod
@@ -1999,37 +2016,7 @@ class GeneralUtilities:
     @staticmethod
     @check_arguments
     def __get_common_supported_ui_languages_for_tool(tool:LanguageNotationKind,include_common_country_variants: bool) -> list[str]:
-
-        common_sountries_for_languages: dict[str, list[str]] = { #TODO take this dict from CommonForeignLanguagesInCountries.csv from the internal resources
-            "ara": [ # Arabic
-                "DZ", # Algeria
-                "EG", # Egypt
-                "LY", # Libya
-                "MA", # Morocco
-                "SD", # Sudan
-                "TN"  # Tunisia
-            ],
-            "deu": [ # German
-                "AT", # Austria
-                "CH"  # Switzerland
-            ],
-            "eng": [ # English
-                "GB"# Great Britain
-            ],
-            "por": [ # Portuguese
-                "BR"  # Brazil
-            ],
-            "spa": [# Spanish
-                "AR", # Argentina
-                "CL", # Chile
-                "CO", # Colombia
-                "CR", # Costa Rica
-                "DO", # Dominican Republic
-                "EC", # Ecuador
-                "MX", # Mexico
-                "VE"  # Venezuela
-            ],
-        }
+        common_countries_for_languages: dict[str, list[str]] = GeneralUtilities.get_common_foreign_languages_in_countries()
         all_languages = GeneralUtilities.get_all_languages()
         result=[]
 
@@ -2047,11 +2034,11 @@ class GeneralUtilities:
                     raise ValueError(f"Unknown language-tool: {tool}")
 
         for language in all_languages:
-            language_iso639_1=language[1]
+            language_iso639_3=language[2]
             language_name_in_tool:str=__get_language_short_name(language, tool)
             entries:list[str]=[language_name_in_tool]
-            if include_common_country_variants and language_iso639_1 in common_sountries_for_languages:
-                for country in common_sountries_for_languages[language_iso639_1]:
+            if include_common_country_variants and language_iso639_3 in common_countries_for_languages:
+                for country in common_countries_for_languages[language_iso639_3]:
                     entries.append(f"{language_name_in_tool}-{country}")
             for entry in entries:
                 if entry not in result:#several languages can have the same notation in a tool (e.g. "Austro-Bavarian German" and "German" are both "de" in angular)

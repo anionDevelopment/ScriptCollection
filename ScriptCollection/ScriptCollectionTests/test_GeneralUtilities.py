@@ -1376,7 +1376,8 @@ class GeneralUtilitiesTests(unittest.TestCase):
     @staticmethod
     def __fake_country_information_resource(relative_path: str) -> bytes:
         contents = {
-            "CountryInformation/FrameworkNotationsOfLanguages.csv": "Austro-Bavarian German;bar;de;de\nEnglish;eng;en;en\nFilipino;fil;fil;fil\nGerman;deu;de;de\n\n",
+            "CountryInformation/FrameworkNotationsOfLanguages.csv": "Austro-Bavarian German;;bar;de;de\nEnglish;en;eng;en;en\nFilipino;;fil;fil;fil\nGerman;de;deu;de;de\n\n",
+            "CountryInformation/CommonForeignLanguagesInCountries.csv": "deu;AT,CH\neng;GB\n\n",
             "CountryInformation/Countries.csv": "Austria;AT;Republic of Austria;AUT;🇦🇹\nGermany;DE;Federal Republic of Germany;DEU;🇩🇪\n",
         }
         return contents[relative_path].encode("utf-8")
@@ -1389,7 +1390,7 @@ class GeneralUtilitiesTests(unittest.TestCase):
             languages = GeneralUtilities.get_all_languages()
 
         # assert
-        assert languages == [("Austro-Bavarian German", "bar", "de", "de"), ("English", "eng", "en", "en"), ("Filipino", "fil", "fil", "fil"), ("German", "deu", "de", "de")]
+        assert languages == [("Austro-Bavarian German", "", "bar", "de", "de"), ("English", "en", "eng", "en", "en"), ("Filipino", "", "fil", "fil", "fil"), ("German", "de", "deu", "de", "de")]
 
     def test_get_all_languages_rejects_line_with_wrong_column_count(self) -> None:
         # arrange
@@ -1404,10 +1405,47 @@ class GeneralUtilitiesTests(unittest.TestCase):
         languages = GeneralUtilities.get_all_languages()
 
         # assert
-        iso639_3_codes = [language[1] for language in languages]
+        iso639_3_codes = [language[2] for language in languages]
         assert "deu" in iso639_3_codes
         assert "eng" in iso639_3_codes
         assert "fil" in iso639_3_codes
+
+    def test_get_common_foreign_languages_in_countries_returns_countries_of_each_nonempty_line(self) -> None:
+        # arrange
+        with patch.object(GeneralUtilities, "_internal_load_resource", side_effect=GeneralUtilitiesTests.__fake_country_information_resource):
+
+            # act
+            result = GeneralUtilities.get_common_foreign_languages_in_countries()
+
+        # assert
+        assert result == {"deu": ["AT", "CH"], "eng": ["GB"]}
+
+    def test_get_common_foreign_languages_in_countries_rejects_line_with_wrong_column_count(self) -> None:
+        # arrange
+        with patch.object(GeneralUtilities, "_internal_load_resource", return_value="deu;AT;CH\n".encode("utf-8")):
+
+            # act & assert
+            with self.assertRaises(Exception):
+                GeneralUtilities.get_common_foreign_languages_in_countries()
+
+    def test_get_common_foreign_languages_in_countries_rejects_duplicated_language(self) -> None:
+        # arrange
+        with patch.object(GeneralUtilities, "_internal_load_resource", return_value="deu;AT\ndeu;CH\n".encode("utf-8")):
+
+            # act & assert
+            with self.assertRaises(Exception):
+                GeneralUtilities.get_common_foreign_languages_in_countries()
+
+    def test_get_common_foreign_languages_in_countries_of_bundled_resource_uses_known_languages_and_countries(self) -> None:
+        # act
+        result = GeneralUtilities.get_common_foreign_languages_in_countries()
+
+        # assert
+        known_languages = [language[2] for language in GeneralUtilities.get_all_languages()]
+        for language, countries in result.items():
+            assert language in known_languages
+            for country in countries:
+                GeneralUtilities.get_flag_emoji_of_country(country)
 
     def test_get_flag_emoji_of_country_returns_emoji_of_country_code(self) -> None:
         # arrange
