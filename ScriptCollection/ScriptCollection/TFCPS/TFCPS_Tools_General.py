@@ -2342,6 +2342,12 @@ class TFCPS_Tools_General:
 
     @GeneralUtilities.check_arguments
     def try_update_basic_codeunitreference_from_examples_repository(self, codeunit_folder:str,example_codeunit_name: str):
+        """Replaces "<codeunit_folder>/Other/Reference/ReferenceContent/HowToBuild.md" by the current version of this file
+        of the given codeunit in the examples-repository.
+        This function changes a tracked file based on a remote resource which can change at any time. So it must only be
+        called while updating the dependencies of the codeunit (in "<codeunit_folder>/Other/UpdateDependencies.py") and
+        never while building the codeunit (for example in "<codeunit_folder>/Other/Reference/GenerateReference.py"),
+        because a build on the main-branch is not allowed to change tracked files."""
         source=f"https://raw.githubusercontent.com/anionDev/CommonProjectStructureExamples/refs/heads/main/{example_codeunit_name}/Other/Reference/ReferenceContent/HowToBuild.md"
         target=f"{codeunit_folder}/Other/Reference/ReferenceContent/HowToBuild.md"
         self.download_file(source,target)   
