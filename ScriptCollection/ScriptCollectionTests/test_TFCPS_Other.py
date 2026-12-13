@@ -817,6 +817,35 @@ items:
                 executable_arguments: list[str] = run_in_container.call_args.args[3]
                 self.assertEqual("Productive", executable_arguments[executable_arguments.index("--targetenvironment")+1])
 
+    def test_build_codeunits_in_container_passes_the_verbosity_into_the_container(self) -> None:
+        # arrange
+        with tempfile.TemporaryDirectory() as repository:
+            GeneralUtilities.ensure_directory_exists(os.path.join(repository, ".git"))
+            build_codeunits = TFCPS_CodeUnit_BuildCodeUnits(repository, LogLevel.Warning, "Productive", None, True, False, False)
+            with patch.object(build_codeunits, "_TFCPS_CodeUnit_BuildCodeUnits__run_scriptcollection_executable_in_container", return_value=(True, "")) as run_in_container:
+
+                # act
+                build_codeunits.build_codeunits_in_container(repository)
+
+                # assert
+                #a fixed verbosity would for example always print the debug-output of the build inside the container.
+                executable_arguments: list[str] = run_in_container.call_args.args[3]
+                self.assertEqual(str(int(LogLevel.Warning)), executable_arguments[executable_arguments.index("-v")+1])
+
+    def test_update_dependencies_in_container_passes_the_verbosity_into_the_container(self) -> None:
+        # arrange
+        with tempfile.TemporaryDirectory() as repository:
+            GeneralUtilities.ensure_directory_exists(os.path.join(repository, ".git"))
+            build_codeunits = TFCPS_CodeUnit_BuildCodeUnits(repository, LogLevel.Warning, "Productive", None, True, False, False)
+            with patch.object(build_codeunits, "_TFCPS_CodeUnit_BuildCodeUnits__run_scriptcollection_executable_in_container", return_value=(True, "")) as run_in_container:
+
+                # act
+                build_codeunits.update_dependencies_in_container(repository)
+
+                # assert
+                executable_arguments: list[str] = run_in_container.call_args.args[3]
+                self.assertEqual(str(int(LogLevel.Warning)), executable_arguments[executable_arguments.index("-v")+1])
+
     def test_update_dependencies_in_container_passes_the_ready_to_merge_and_fastlane_flags_into_the_container(self) -> None:
         # arrange
         with tempfile.TemporaryDirectory() as repository:

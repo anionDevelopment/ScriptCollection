@@ -5,6 +5,7 @@ from os.path import isfile, join, isdir
 import platform
 import tempfile
 import json
+import statistics
 import inspect
 import ctypes
 import hashlib
@@ -54,10 +55,11 @@ class Dependency:
         self.dependencyname=dependencyname
         self.current_version=current_version
 
-class LanguageTool(Enum):
-    ISO639_3 = 0
-    AngularNotation = 1
-    FlutterNotation = 2
+class LanguageNotationKind(Enum):
+    ISO639_1 = 0
+    ISO639_3 = 1
+    AngularNotation = 2
+    FlutterNotation = 3
 
 class GeneralUtilities:
 
@@ -1494,7 +1496,8 @@ class GeneralUtilities:
     def get_media_file_inconsistencies(file: str, decode: bool) -> list[str]:
         """Checks whether a media-file (for example mp4 or mkv) can be played completely. Returns the found inconsistencies; an empty list means that none was found.
         Checked are: The container is readable, it declares a duration, every video- and audio-stream contains packets, starts and ends in line with the declared duration
-        (tolerance: media_check_tolerance_in_seconds) and has no gap longer than that tolerance. If decode is true then all video- and audio-streams are additionally decoded completely (slow).
+        (tolerance: media_check_tolerance_in_seconds) and has no gap longer than that tolerance (a gap is the time between the starts of two consecutive packets minus the typical packet-duration of the stream,
+        so a frame which is shown longer than the tolerance, which is how mp4 stores a gap, is reported as gap too). If decode is true then all video- and audio-streams are additionally decoded completely (slow).
         This function needs ffprobe (and ffmpeg if decode is true)."""
         GeneralUtilities.assert_file_exists(file)
         GeneralUtilities.assert_condition(GeneralUtilities.tool_is_available("ffprobe"), "ffprobe is not available.")
@@ -1534,7 +1537,10 @@ class GeneralUtilities:
                 findings.append(f"The {name} contains only {end-declared_start:.1f}s of the declared {declared_duration:.1f}s.")
             if declared_start+declared_duration+tolerance < end:
                 findings.append(f"The {name} is longer ({end-declared_start:.1f}s) than the declared {declared_duration:.1f}s.")
-            gaps = [(stream_packets[i][0], stream_packets[i+1][0]-(stream_packets[i][0]+stream_packets[i][1])) for i in range(len(stream_packets)-1)]
+            # The gap is measured against the typical packet-duration and not against the duration of the packet itself because containers like mp4 store a
+            # timestamp-jump as one packet with a long duration (the duration of a sample is the difference to the decoding-timestamp of the next sample).
+            typical_packet_duration = statistics.median(duration for _, duration in stream_packets)
+            gaps = [(stream_packets[i][0], stream_packets[i+1][0]-(stream_packets[i][0]+typical_packet_duration)) for i in range(len(stream_packets)-1)]
             gaps = [gap for gap in gaps if tolerance < gap[1]]
             if 0 < len(gaps):
                 findings.append(f"The {name} has {len(gaps)} gap(s) longer than {tolerance:.1f}s, the first one of {gaps[0][1]:.1f}s after {gaps[0][0]:.1f}s.")
@@ -1940,37 +1946,55 @@ class GeneralUtilities:
         """Returns a list with ["eng", "eng-GB", "deu", "deu-AT", "deu-CH", ...]
         The languages are taken from get_all_languages. If include_common_country_variants is true then the common country-variants of a language
         (e.g. "deu-AT") are added after the language. Every entry is contained only once."""
-        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.ISO639_3, include_common_country_variants)
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.ISO639_3, include_common_country_variants)
 
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_for_angular(include_common_country_variants: bool) -> list[str]:
         """Like get_common_supported_ui_languages_in_iso639_3, but in the notation of Angular (e.g. ["en", "en-GB", "de", "de-AT", "de-CH", ...]).
         Different languages can have the same notation in Angular (e.g. "Austro-Bavarian German" and "German" are both "de"); such a notation is contained only once."""
-        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.AngularNotation, include_common_country_variants)
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.AngularNotation, include_common_country_variants)
 
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_for_flutter(include_common_country_variants: bool) -> list[str]:
         """Like get_common_supported_ui_languages_for_angular, but in the notation of Flutter."""
-        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.FlutterNotation, include_common_country_variants)
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.FlutterNotation, include_common_country_variants)
     
     @staticmethod
     @check_arguments
-    def get_all_languages() -> list[tuple[str, str, str, str]]:
+    def get_all_languages() -> list[tuple[str, str, str, str, str]]:
         """Returns all languages from the bundled package-resource "CountryInformation/FrameworkNotationsOfLanguages.csv" (see "Other/UpdateDependencies.py").
         Each tuple contains:
         - [0]: name of the language in English (e.g. "Afrikaans")
-        - [1]: ISO 639-3 code of the language (e.g. "afr")
-        - [2]: notation of the language in Angular (e.g. "af")
-        - [3]: notation of the language in Flutter (e.g. "af")"""
+        - [1]: ISO 639-1 code of the language (e.g. "af")
+        - [2]: ISO 639-3 code of the language (e.g. "afr")
+        - [3]: notation of the language in Angular (e.g. "af")
+        - [4]: notation of the language in Flutter (e.g. "af")"""
         content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/FrameworkNotationsOfLanguages.csv"))
-        result: list[tuple[str, str, str, str]] = []
+        result: list[tuple[str, str, str, str, str]] = []
         for line in content.splitlines():
             if GeneralUtilities.string_has_content(line):
                 columns = line.split(";")
-                GeneralUtilities.assert_condition(len(columns) == 4, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 4 columns.")
-                result.append((columns[0], columns[1], columns[2], columns[3]))
+                GeneralUtilities.assert_condition(len(columns) == 5, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 5 columns.")
+                result.append((columns[0], columns[1], columns[2], columns[3], columns[4]))
+        return result
+
+    @staticmethod
+    @check_arguments
+    def get_common_foreign_languages_in_countries() -> dict[str, list[str]]:
+        """Returns the countries in which a language is commonly spoken although the country is not the origin of the language (e.g. {"deu": ["AT", "CH"], ...}).
+        The data is taken from the bundled package-resource "CountryInformation/CommonForeignLanguagesInCountries.csv" (see "Other/UpdateDependencies.py") which has the following columns:
+        ISO 639-3 code of the language;comma-separated list of ISO 3166-1 alpha-2 codes of the countries"""
+        content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/CommonForeignLanguagesInCountries.csv"))
+        result: dict[str, list[str]] = {}
+        for line in content.splitlines():
+            if GeneralUtilities.string_has_content(line):
+                columns = line.split(";")
+                GeneralUtilities.assert_condition(len(columns) == 2, f"Line \"{line}\" of CommonForeignLanguagesInCountries.csv does not have exactly 2 columns.")
+                language_iso639_3 = columns[0]
+                GeneralUtilities.assert_condition(language_iso639_3 not in result, f"Language \"{language_iso639_3}\" is contained more than once in CommonForeignLanguagesInCountries.csv.")
+                result[language_iso639_3] = [country for country in columns[1].split(",") if GeneralUtilities.string_has_content(country)]
         return result
     
     @staticmethod
@@ -1991,57 +2015,30 @@ class GeneralUtilities:
     
     @staticmethod
     @check_arguments
-    def __get_common_supported_ui_languages_for_tool(tool:LanguageTool,include_common_country_variants: bool) -> list[str]:
-        common_sountries_for_languages: dict[str, list[str]] = {#TODO move this dict to countryinformation and provide it as csv-resource
-            "ara": [# Arabic
-                "DZ", # Algeria
-                "EG", # Egypt
-                "LY", # Libya
-                "MA", # Morocco
-                "SD", # Sudan
-                "TN"  # Tunisia
-            ],
-            "deu": [# German
-                "AT", # Austria
-                "CH"  # Switzerland
-            ],
-            "eng": [# English
-                "GB"# Great Britain
-            ],
-            "por": [# Portuguese
-                "BR"  # Brazil
-            ],
-            "spa": [# Spanish
-                "AR", # Argentina
-                "CL", # Chile
-                "CO", # Colombia
-                "CR", # Costa Rica
-                "DO", # Dominican Republic
-                "EC", # Ecuador
-                "MX", # Mexico
-                "VE"  # Venezuela
-            ],
-        }
+    def __get_common_supported_ui_languages_for_tool(tool:LanguageNotationKind,include_common_country_variants: bool) -> list[str]:
+        common_countries_for_languages: dict[str, list[str]] = GeneralUtilities.get_common_foreign_languages_in_countries()
         all_languages = GeneralUtilities.get_all_languages()
         result=[]
 
-        def __get_language_short_name(language:tuple[str, str, str, str],tool:LanguageTool)->str:
+        def __get_language_short_name(language:tuple[str, str, str, str, str], tool:LanguageNotationKind)->str:
             match tool:
-                case LanguageTool.ISO639_3:
+                case LanguageNotationKind.ISO639_1:
                     return language[1]
-                case LanguageTool.AngularNotation:
+                case LanguageNotationKind.ISO639_3:
                     return language[2]
-                case LanguageTool.FlutterNotation:
+                case LanguageNotationKind.AngularNotation:
                     return language[3]
+                case LanguageNotationKind.FlutterNotation:
+                    return language[4]
                 case _:
                     raise ValueError(f"Unknown language-tool: {tool}")
 
         for language in all_languages:
-            language_iso639_1=language[1]
+            language_iso639_3=language[2]
             language_name_in_tool:str=__get_language_short_name(language, tool)
             entries:list[str]=[language_name_in_tool]
-            if include_common_country_variants and language_iso639_1 in common_sountries_for_languages:
-                for country in common_sountries_for_languages[language_iso639_1]:
+            if include_common_country_variants and language_iso639_3 in common_countries_for_languages:
+                for country in common_countries_for_languages[language_iso639_3]:
                     entries.append(f"{language_name_in_tool}-{country}")
             for entry in entries:
                 if entry not in result:#several languages can have the same notation in a tool (e.g. "Austro-Bavarian German" and "German" are both "de" in angular)
