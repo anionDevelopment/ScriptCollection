@@ -5,6 +5,7 @@ from os.path import isfile, join, isdir
 import platform
 import tempfile
 import json
+import statistics
 import inspect
 import ctypes
 import hashlib
@@ -1495,7 +1496,8 @@ class GeneralUtilities:
     def get_media_file_inconsistencies(file: str, decode: bool) -> list[str]:
         """Checks whether a media-file (for example mp4 or mkv) can be played completely. Returns the found inconsistencies; an empty list means that none was found.
         Checked are: The container is readable, it declares a duration, every video- and audio-stream contains packets, starts and ends in line with the declared duration
-        (tolerance: media_check_tolerance_in_seconds) and has no gap longer than that tolerance. If decode is true then all video- and audio-streams are additionally decoded completely (slow).
+        (tolerance: media_check_tolerance_in_seconds) and has no gap longer than that tolerance (a gap is the time between the starts of two consecutive packets minus the typical packet-duration of the stream,
+        so a frame which is shown longer than the tolerance, which is how mp4 stores a gap, is reported as gap too). If decode is true then all video- and audio-streams are additionally decoded completely (slow).
         This function needs ffprobe (and ffmpeg if decode is true)."""
         GeneralUtilities.assert_file_exists(file)
         GeneralUtilities.assert_condition(GeneralUtilities.tool_is_available("ffprobe"), "ffprobe is not available.")
@@ -1535,7 +1537,10 @@ class GeneralUtilities:
                 findings.append(f"The {name} contains only {end-declared_start:.1f}s of the declared {declared_duration:.1f}s.")
             if declared_start+declared_duration+tolerance < end:
                 findings.append(f"The {name} is longer ({end-declared_start:.1f}s) than the declared {declared_duration:.1f}s.")
-            gaps = [(stream_packets[i][0], stream_packets[i+1][0]-(stream_packets[i][0]+stream_packets[i][1])) for i in range(len(stream_packets)-1)]
+            # The gap is measured against the typical packet-duration and not against the duration of the packet itself because containers like mp4 store a
+            # timestamp-jump as one packet with a long duration (the duration of a sample is the difference to the decoding-timestamp of the next sample).
+            typical_packet_duration = statistics.median(duration for _, duration in stream_packets)
+            gaps = [(stream_packets[i][0], stream_packets[i+1][0]-(stream_packets[i][0]+typical_packet_duration)) for i in range(len(stream_packets)-1)]
             gaps = [gap for gap in gaps if tolerance < gap[1]]
             if 0 < len(gaps):
                 findings.append(f"The {name} has {len(gaps)} gap(s) longer than {tolerance:.1f}s, the first one of {gaps[0][1]:.1f}s after {gaps[0][0]:.1f}s.")
