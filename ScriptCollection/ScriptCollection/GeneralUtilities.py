@@ -54,10 +54,11 @@ class Dependency:
         self.dependencyname=dependencyname
         self.current_version=current_version
 
-class LanguageTool(Enum):
-    ISO639_3 = 0
-    AngularNotation = 1
-    FlutterNotation = 2
+class LanguageNotationKind(Enum):
+    ISO639_1 = 0
+    ISO639_3 = 1
+    AngularNotation = 2
+    FlutterNotation = 3
 
 class GeneralUtilities:
 
@@ -1940,32 +1941,33 @@ class GeneralUtilities:
         """Returns a list with ["eng", "eng-GB", "deu", "deu-AT", "deu-CH", ...]
         The languages are taken from get_all_languages. If include_common_country_variants is true then the common country-variants of a language
         (e.g. "deu-AT") are added after the language. Every entry is contained only once."""
-        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.ISO639_3, include_common_country_variants)
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.ISO639_3, include_common_country_variants)
 
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_for_angular(include_common_country_variants: bool) -> list[str]:
         """Like get_common_supported_ui_languages_in_iso639_3, but in the notation of Angular (e.g. ["en", "en-GB", "de", "de-AT", "de-CH", ...]).
         Different languages can have the same notation in Angular (e.g. "Austro-Bavarian German" and "German" are both "de"); such a notation is contained only once."""
-        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.AngularNotation, include_common_country_variants)
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.AngularNotation, include_common_country_variants)
 
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_for_flutter(include_common_country_variants: bool) -> list[str]:
         """Like get_common_supported_ui_languages_for_angular, but in the notation of Flutter."""
-        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.FlutterNotation, include_common_country_variants)
+        return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageNotationKind.FlutterNotation, include_common_country_variants)
     
     @staticmethod
     @check_arguments
-    def get_all_languages() -> list[tuple[str, str, str, str]]:
+    def get_all_languages() -> list[tuple[str, str, str, str, str]]:
         """Returns all languages from the bundled package-resource "CountryInformation/FrameworkNotationsOfLanguages.csv" (see "Other/UpdateDependencies.py").
         Each tuple contains:
         - [0]: name of the language in English (e.g. "Afrikaans")
-        - [1]: ISO 639-3 code of the language (e.g. "afr")
-        - [2]: notation of the language in Angular (e.g. "af")
-        - [3]: notation of the language in Flutter (e.g. "af")"""
+        - [1]: ISO 639-1 code of the language (e.g. "af")
+        - [2]: ISO 639-3 code of the language (e.g. "afr")
+        - [3]: notation of the language in Angular (e.g. "af")
+        - [4]: notation of the language in Flutter (e.g. "af")"""
         content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/FrameworkNotationsOfLanguages.csv"))
-        result: list[tuple[str, str, str, str]] = []
+        result: list[tuple[str, str, str, str, str]] = []
         for line in content.splitlines():
             if GeneralUtilities.string_has_content(line):
                 columns = line.split(";")
@@ -1991,48 +1993,77 @@ class GeneralUtilities:
     
     @staticmethod
     @check_arguments
-    def __get_common_supported_ui_languages_for_tool(tool:LanguageTool,include_common_country_variants: bool) -> list[str]:
+    def __get_common_supported_ui_languages_for_tool(tool:LanguageNotationKind,include_common_country_variants: bool) -> list[str]:
         common_sountries_for_languages: dict[str, list[str]] = {#TODO move this dict to countryinformation and provide it as csv-resource
-            "ara": [# Arabic
+            "ara": [ # Arabic
                 "DZ", # Algeria
                 "EG", # Egypt
+                "IQ", # Iraq
                 "LY", # Libya
                 "MA", # Morocco
                 "SD", # Sudan
-                "TN"  # Tunisia
+                "SY", # Syria
+                "TN", # Tunisia
+                "YE"  # Yemen
             ],
-            "deu": [# German
+            "deu": [ # German
                 "AT", # Austria
                 "CH"  # Switzerland
             ],
-            "eng": [# English
-                "GB"# Great Britain
+            "eng": [ # English
+                "CA", # Canada
+                "GB", # Great Britain
+                "IN"  # India
             ],
-            "por": [# Portuguese
-                "BR"  # Brazil
+            "fas": [ # Persian
+                "AF"  # Afghanistan
+            ],
+            "fra": [ # French
+                "CA"  # Canada
+            ],
+            "por": [ # Portuguese
+                "AO", # Angola
+                "BR", # Brazil
+                "MZ"  # Mozambique
             ],
             "spa": [# Spanish
                 "AR", # Argentina
+                "BO", # Bolivia
                 "CL", # Chile
                 "CO", # Colombia
                 "CR", # Costa Rica
+                "CU", # Cuba
                 "DO", # Dominican Republic
                 "EC", # Ecuador
+                "GT", # Guatemala
+                "HN", # Honduras
                 "MX", # Mexico
+                "NI", # Nicaragua
+                "PA", # Panama
+                "PE", # Peru
+                "PR", # Puerto Rico
+                "PY", # Paraguay
+                "SV", # El Salvador
+                "UY", # Uruguay
                 "VE"  # Venezuela
+            ],
+            "zho": [ # Chinese
+                "SG"  # Singapore
             ],
         }
         all_languages = GeneralUtilities.get_all_languages()
         result=[]
 
-        def __get_language_short_name(language:tuple[str, str, str, str],tool:LanguageTool)->str:
+        def __get_language_short_name(language:tuple[str, str, str, str, str], tool:LanguageNotationKind)->str:
             match tool:
-                case LanguageTool.ISO639_3:
+                case LanguageNotationKind.ISO639_1:
                     return language[1]
-                case LanguageTool.AngularNotation:
+                case LanguageNotationKind.ISO639_3:
                     return language[2]
-                case LanguageTool.FlutterNotation:
+                case LanguageNotationKind.AngularNotation:
                     return language[3]
+                case LanguageNotationKind.FlutterNotation:
+                    return language[4]
                 case _:
                     raise ValueError(f"Unknown language-tool: {tool}")
 

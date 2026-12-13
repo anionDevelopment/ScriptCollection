@@ -1427,7 +1427,7 @@ class GeneralUtilitiesTests(unittest.TestCase):
             languages = GeneralUtilities.get_common_supported_ui_languages_for_angular(True)
 
         # assert
-        self.assertCountEqual(["de", "de-AT", "de-CH", "en", "en-GB", "fil"], languages)
+        self.assertCountEqual(["de", "de-AT", "de-CH", "en", "en-CA", "en-GB", "en-IN", "fil"], languages)
 
     def test_get_common_supported_ui_languages_in_iso639_3_with_country_variants(self) -> None:
         # arrange
@@ -1437,7 +1437,7 @@ class GeneralUtilitiesTests(unittest.TestCase):
             languages = GeneralUtilities.get_common_supported_ui_languages_in_iso639_3(True)
 
         # assert
-        self.assertCountEqual(["bar", "deu", "deu-AT", "deu-CH", "eng", "eng-GB", "fil"], languages)
+        self.assertCountEqual(["bar", "deu", "deu-AT", "deu-CH", "eng", "eng-CA", "eng-GB", "eng-IN", "fil"], languages)
 
     def test_get_flag_emoji_of_country_returns_emoji_of_country_code(self) -> None:
         # arrange
