@@ -674,6 +674,10 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
         # produces exactly 90.30 percent in every serial run. A coverage-value which changes without the code
         # changing makes the coverage-badge of a codeunit differ after every build (so the build is not idempotent
         # anymore) and it can push a codeunit below its minimal-coverage-threshold by chance.
+        # "flutter test" does not generate the localization-files of a package which uses "generate: true". They are
+        # usually git-ignored, so they do not exist when the package was built on a remote runner or was not built at
+        # all. "flutter pub get" generates them, so the testcases can be loaded.
+        self._protected_sc.run_with_epew("flutter", "pub get", src_folder)
         self._protected_sc.run_with_epew("flutter", "test --coverage --concurrency=1", src_folder)
         test_coverage_folder_relative = "Other/Artifacts/TestCoverage"
         test_coverage_folder = GeneralUtilities.resolve_relative_path(test_coverage_folder_relative, codeunit_folder)
