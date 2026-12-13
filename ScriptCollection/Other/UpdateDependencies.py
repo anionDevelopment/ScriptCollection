@@ -128,6 +128,7 @@ class UpdateDependencies:
         self.__add_csv_data_from_country_information("Countries.csv")
         self.__add_csv_data_from_country_information("FrameworkNotationsOfLanguages.csv")
         self.__add_csv_data_from_country_information("Languages.csv")
+        self.__add_csv_data_from_country_information("CommonForeignLanguagesInCountries.csv")
         self.__add_zip_data_from_country_information("Flags.zip")
 
     def update_dependencies(self):

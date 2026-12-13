@@ -1994,61 +1994,35 @@ class GeneralUtilities:
     @staticmethod
     @check_arguments
     def __get_common_supported_ui_languages_for_tool(tool:LanguageNotationKind,include_common_country_variants: bool) -> list[str]:
-        common_sountries_for_languages: dict[str, list[str]] = {#TODO move this dict to countryinformation and provide it as csv-resource
+
+        common_sountries_for_languages: dict[str, list[str]] = { #TODO take this dict from CommonForeignLanguagesInCountries.csv from the internal resources
             "ara": [ # Arabic
                 "DZ", # Algeria
                 "EG", # Egypt
-                "IQ", # Iraq
                 "LY", # Libya
                 "MA", # Morocco
                 "SD", # Sudan
-                "SY", # Syria
-                "TN", # Tunisia
-                "YE"  # Yemen
+                "TN"  # Tunisia
             ],
             "deu": [ # German
                 "AT", # Austria
                 "CH"  # Switzerland
             ],
             "eng": [ # English
-                "CA", # Canada
-                "GB", # Great Britain
-                "IN"  # India
-            ],
-            "fas": [ # Persian
-                "AF"  # Afghanistan
-            ],
-            "fra": [ # French
-                "CA"  # Canada
+                "GB"# Great Britain
             ],
             "por": [ # Portuguese
-                "AO", # Angola
-                "BR", # Brazil
-                "MZ"  # Mozambique
+                "BR"  # Brazil
             ],
             "spa": [# Spanish
                 "AR", # Argentina
-                "BO", # Bolivia
                 "CL", # Chile
                 "CO", # Colombia
                 "CR", # Costa Rica
-                "CU", # Cuba
                 "DO", # Dominican Republic
                 "EC", # Ecuador
-                "GT", # Guatemala
-                "HN", # Honduras
                 "MX", # Mexico
-                "NI", # Nicaragua
-                "PA", # Panama
-                "PE", # Peru
-                "PR", # Puerto Rico
-                "PY", # Paraguay
-                "SV", # El Salvador
-                "UY", # Uruguay
                 "VE"  # Venezuela
-            ],
-            "zho": [ # Chinese
-                "SG"  # Singapore
             ],
         }
         all_languages = GeneralUtilities.get_all_languages()
