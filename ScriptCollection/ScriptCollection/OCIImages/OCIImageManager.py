@@ -268,7 +268,7 @@ class OCIImageManager:
             return current_tag
         candidate_tags:list[str]=[current_tag]
         for registry_address in registry_addresses:
-            for tag in self.registry_client.get_tags(registry_address):
+            for tag in self.registry_client.get_tags(registry_address, None):
                 if tag not in candidate_tags and image_handler.tag_has_same_format(image_name,tag,current_tag):
                     candidate_tags.append(tag)
         if echelon==VersionEchelon.CustomAlgorithm:

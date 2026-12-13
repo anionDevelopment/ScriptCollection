@@ -1937,16 +1937,22 @@ class GeneralUtilities:
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_in_iso639_3(include_common_country_variants: bool) -> list[str]:
-        """Returns a list with ["eng", "eng-GB", "deu", "deu-AT", "deu-CH", ...]"""
+        """Returns a list with ["eng", "eng-GB", "deu", "deu-AT", "deu-CH", ...]
+        The languages are taken from get_all_languages. If include_common_country_variants is true then the common country-variants of a language
+        (e.g. "deu-AT") are added after the language. Every entry is contained only once."""
         return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.ISO639_3, include_common_country_variants)
+
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_for_angular(include_common_country_variants: bool) -> list[str]:
+        """Like get_common_supported_ui_languages_in_iso639_3, but in the notation of Angular (e.g. ["en", "en-GB", "de", "de-AT", "de-CH", ...]).
+        Different languages can have the same notation in Angular (e.g. "Austro-Bavarian German" and "German" are both "de"); such a notation is contained only once."""
         return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.AngularNotation, include_common_country_variants)
-    
+
     @staticmethod
     @check_arguments
     def get_common_supported_ui_languages_for_flutter(include_common_country_variants: bool) -> list[str]:
+        """Like get_common_supported_ui_languages_for_angular, but in the notation of Flutter."""
         return GeneralUtilities.__get_common_supported_ui_languages_for_tool(LanguageTool.FlutterNotation, include_common_country_variants)
     
     @staticmethod
@@ -1966,6 +1972,22 @@ class GeneralUtilities:
                 GeneralUtilities.assert_condition(len(columns) == 4, f"Line \"{line}\" of FrameworkNotationsOfLanguages.csv does not have exactly 4 columns.")
                 result.append((columns[0], columns[1], columns[2], columns[3]))
         return result
+    
+    @staticmethod
+    @check_arguments
+    def get_flag_emoji_of_country(country_code:str) ->str:
+        """Returns the flag-emoji of the country with the given ISO 3166-1 alpha-2 country-code (e.g. "AT").
+        The emoji is taken from the bundled package-resource "CountryInformation/Countries.csv" (see "Other/UpdateDependencies.py") which has the following columns:
+        name of the country in English;ISO 3166-1 alpha-2 code;official name of the country in English;ISO 3166-1 alpha-3 code;flag-emoji
+        The country-code is compared case-sensitive. A ValueError is raised if the country-code is unknown."""
+        content = GeneralUtilities.bytes_to_string(GeneralUtilities._internal_load_resource("CountryInformation/Countries.csv"))
+        for line in content.splitlines():
+            if GeneralUtilities.string_has_content(line):
+                columns = line.split(";")
+                GeneralUtilities.assert_condition(len(columns) == 5, f"Line \"{line}\" of Countries.csv does not have exactly 5 columns.")
+                if columns[1] == country_code:
+                    return columns[4]
+        raise ValueError(f"Unknown country-code \"{country_code}\".")
     
     @staticmethod
     @check_arguments
@@ -2017,9 +2039,12 @@ class GeneralUtilities:
         for language in all_languages:
             language_iso639_1=language[1]
             language_name_in_tool:str=__get_language_short_name(language, tool)
-            result.append(language_name_in_tool)
-            if language_iso639_1 in common_sountries_for_languages:
+            entries:list[str]=[language_name_in_tool]
+            if include_common_country_variants and language_iso639_1 in common_sountries_for_languages:
                 for country in common_sountries_for_languages[language_iso639_1]:
-                    result.append(f"{language_name_in_tool}-{country}")
+                    entries.append(f"{language_name_in_tool}-{country}")
+            for entry in entries:
+                if entry not in result:#several languages can have the same notation in a tool (e.g. "Austro-Bavarian German" and "German" are both "de" in angular)
+                    result.append(entry)
 
         return result

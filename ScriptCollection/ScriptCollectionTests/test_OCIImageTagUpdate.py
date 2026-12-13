@@ -16,7 +16,7 @@ def replace_registry(oci_image_manager: OCIImageManager, tags_per_registry_addre
     Returns the list of the registry-addresses which were asked for their tags."""
     asked_registry_addresses: list[str] = []
 
-    def get_tags(registry_address: str) -> list[str]:
+    def get_tags(registry_address: str, credentials: tuple[str, str]) -> list[str]:  # pylint: disable=unused-argument
         asked_registry_addresses.append(registry_address)
         if registry_address not in tags_per_registry_address:
             raise ValueError(f"Simulated failure of the registry \"{registry_address}\".")
