@@ -43,7 +43,7 @@ from .SCLog import SCLog, LogLevel
 from .XliffHelper import XliffHelper
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.4"
+version = "5.1.5"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -665,8 +665,11 @@ class ScriptCollectionCore:
         'compose_arguments' must contain all arguments which have to be passed before the "pull"-verb,
         for example "compose -f docker-compose.yml -p myproject --env-file Parameters.env".
         'ignore_pull_failures' must be True if the compose-file also contains images which are built locally
-        (and therefore do not exist in a registry), because pulling such an image always fails."""
-        argument = f"{compose_arguments} pull --quiet"
+        (and therefore do not exist in a registry), because pulling such an image always fails.
+        Only the images which are not already available locally are pulled ("--policy missing"). This is the
+        same behavior as docker_pull has by default, so an image which is available locally but not (anymore)
+        available in its registry does not break a process which can also be executed with the local image."""
+        argument = f"{compose_arguments} pull --quiet --policy missing"
         if ignore_pull_failures:
             argument = argument+" --ignore-pull-failures"
         self.run_program_with_retry("docker", argument, folder, print_errors_as_information=True, print_live_output=self.log.loglevel == LogLevel.Debug)

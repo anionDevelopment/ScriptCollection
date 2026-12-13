@@ -34,12 +34,12 @@ def create_registry_client(responses: dict[str, FakeResponse], credentials: list
     result = OCIRegistryClient(sc)
     sent_requests: list[tuple[str, str]] = []
 
-    def send_get_request(url: str, authorization_header: str, accept: str) -> FakeResponse:  # pylint: disable=unused-argument
+    def send_request(method: str, url: str, authorization_header: str, accept: str) -> FakeResponse:  # pylint: disable=unused-argument
         sent_requests.append((url, authorization_header))
         if authorization_header is not None and f"{url} (authorized)" in responses:
             return responses[f"{url} (authorized)"]
         return responses[url]
-    setattr(result, "send_get_request", send_get_request)
+    setattr(result, "send_request", send_request)
     return (result, sent_requests)
 
 
@@ -72,7 +72,7 @@ class OCIRegistryClientTests(unittest.TestCase):
         registry_client, sent_requests = create_registry_client(responses, [])
 
         # act
-        actual_result = registry_client.get_tags("ghcr.io/betterleaks/betterleaks")
+        actual_result = registry_client.get_tags("ghcr.io/betterleaks/betterleaks", None)
 
         # assert
         self.assertEqual(["v1.4.0", "v1.4.1", "v1.5.0"], actual_result)
@@ -84,7 +84,7 @@ class OCIRegistryClientTests(unittest.TestCase):
         registry_client, sent_requests = create_registry_client({url: FakeResponse(200, {"tags": ["13.4-slim"]})}, [])
 
         # act
-        actual_result = registry_client.get_tags("docker.io/library/debian")
+        actual_result = registry_client.get_tags("docker.io/library/debian", None)
 
         # assert
         self.assertEqual(["13.4-slim"], actual_result)
@@ -100,7 +100,7 @@ class OCIRegistryClientTests(unittest.TestCase):
         registry_client, sent_requests = create_registry_client(responses, [("myregistry.example.com", "user", "password")])
 
         # act
-        actual_result = registry_client.get_tags("myregistry.example.com/debian")
+        actual_result = registry_client.get_tags("myregistry.example.com/debian", None)
 
         # assert
         self.assertEqual(["13.4-slim"], actual_result)
@@ -113,7 +113,7 @@ class OCIRegistryClientTests(unittest.TestCase):
 
         # act & assert
         with self.assertRaises(Exception):
-            registry_client.get_tags("myregistry.example.com/debian")
+            registry_client.get_tags("myregistry.example.com/debian", None)
 
     def test_platforms_of_an_image_index_are_returned_normalized_and_without_attestations(self) -> None:
         # arrange
@@ -160,3 +160,65 @@ class OCIRegistryClientTests(unittest.TestCase):
         self.assertEqual("linux/arm/v7", OCIRegistryClient.normalize_platform("linux/arm/v7"))
         with self.assertRaises(ValueError):
             OCIRegistryClient.normalize_platform("amd64")
+
+    def test_all_pages_of_the_catalog_are_read(self) -> None:
+        # arrange
+        first_page_url = "https://myregistry.example.com/v2/_catalog?n=1000"
+        second_page_url = "https://myregistry.example.com/v2/_catalog?last=debian&n=1000"
+        responses = {
+            first_page_url: FakeResponse(200, {"repositories": ["alpine", "debian"]}, next_url="/v2/_catalog?last=debian&n=1000"),
+            second_page_url: FakeResponse(200, {"repositories": ["nginx"]}),
+        }
+        registry_client = create_registry_client(responses, [])[0]
+
+        # act
+        actual_result = registry_client.get_repositories("myregistry.example.com", ("user", "password"))
+
+        # assert
+        self.assertEqual(["alpine", "debian", "nginx"], actual_result)
+
+    def test_tags_of_a_repository_whose_tags_were_deleted_are_empty(self) -> None:
+        # arrange
+        url = "https://myregistry.example.com/v2/debian/tags/list?n=1000"
+        registry_client = create_registry_client({url: FakeResponse(200, {"name": "debian", "tags": None})}, [])[0]
+
+        # act
+        actual_result = registry_client.get_tags("myregistry.example.com/debian", ("user", "password"))
+
+        # assert
+        self.assertEqual([], actual_result)
+
+    def test_digest_is_read_from_the_header(self) -> None:
+        # arrange
+        url = "https://myregistry.example.com/v2/debian/manifests/13.8"
+        registry_client = create_registry_client({url: FakeResponse(200, {}, {"Docker-Content-Digest": "sha256:abc"})}, [])[0]
+
+        # act
+        actual_result = registry_client.get_digest("myregistry.example.com/debian", "13.8", ("user", "password"))
+
+        # assert
+        self.assertEqual("sha256:abc", actual_result)
+
+    def test_manifest_is_deleted_by_digest_with_authentication(self) -> None:
+        # arrange
+        url = "https://myregistry.example.com/v2/debian/manifests/sha256:abc"
+        responses = {
+            url: FakeResponse(401, {}, {"WWW-Authenticate": 'Basic realm="Registry"'}),
+            f"{url} (authorized)": FakeResponse(202, {}),
+        }
+        registry_client, sent_requests = create_registry_client(responses, [])
+
+        # act
+        registry_client.delete_manifest("myregistry.example.com/debian", "sha256:abc", ("user", "password"))
+
+        # assert
+        self.assertEqual([(url, None), (url, "Basic dXNlcjpwYXNzd29yZA==")], sent_requests)
+
+    def test_deleting_a_manifest_fails_if_the_registry_does_not_accept_it(self) -> None:
+        # arrange
+        url = "https://myregistry.example.com/v2/debian/manifests/sha256:abc"
+        registry_client = create_registry_client({url: FakeResponse(405, {"errors": [{"code": "UNSUPPORTED"}]})}, [])[0]
+
+        # act & assert
+        with self.assertRaises(Exception):
+            registry_client.delete_manifest("myregistry.example.com/debian", "sha256:abc", ("user", "password"))

@@ -47,23 +47,67 @@ class OCIRegistryClient:
         return (host, repository)
 
     @GeneralUtilities.check_arguments
-    def get_tags(self, registry_address: str) -> list[str]:
+    def get_repositories(self, host: str, credentials: tuple[str, str]) -> list[str]:
+        """Returns the names of all repositories of the registry with the given host (for example "myregistry.example.com") using the
+        catalog-endpoint, which is implemented by a custom deployed docker-registry but usually not by public registries like docker-hub.
+        A repository whose tags were all deleted is still listed.
+        If credentials is None then the credentials which are defined for the registry on this machine (see get_tags) are used."""
+        api_host = self.__get_api_host(host)
+        if credentials is None:
+            credentials = self.__get_credentials(host)
+        result: list[str] = []
+        url = f"https://{api_host}/v2/_catalog?n={OCIRegistryClient.__page_size}"
+        authorization_header: str = None
+        while url is not None:
+            response, authorization_header = self.__send_authorized_request("GET", url, authorization_header, credentials, None)
+            result.extend(response.json().get("repositories") or [])
+            url = self.__get_url_of_next_page(api_host, response)
+        return result
+
+    @GeneralUtilities.check_arguments
+    def get_tags(self, registry_address: str, credentials: tuple[str, str]) -> list[str]:
         """Returns all tags of the image which is located at the given image-address (without tag), for example
         "docker.io/library/debian" or "ghcr.io/betterleaks/betterleaks".
-        If credentials for the registry are defined on this machine (see
+        If credentials is None and credentials for the registry are defined on this machine (see
         ScriptCollectionCore.get_docker_registry_credentials_from_environment_variables) then they are used, otherwise the registry is
         accessed anonymously."""
         host, repository = self.split_registry_address(registry_address)
         api_host = self.__get_api_host(host)
-        credentials = self.__get_credentials(host)
+        if credentials is None:
+            credentials = self.__get_credentials(host)
         result: list[str] = []
         url = f"https://{api_host}/v2/{repository}/tags/list?n={OCIRegistryClient.__page_size}"
         authorization_header: str = None
         while url is not None:
-            response, authorization_header = self.__send_authorized_get_request(url, authorization_header, credentials, None)
+            response, authorization_header = self.__send_authorized_request("GET", url, authorization_header, credentials, None)
             result.extend(response.json().get("tags") or [])
             url = self.__get_url_of_next_page(api_host, response)
         return result
+
+    @GeneralUtilities.check_arguments
+    def get_digest(self, registry_address: str, tag: str, credentials: tuple[str, str]) -> str:
+        """Returns the digest (for example "sha256:...") of the manifest (or image-index) of the image which is located at the given
+        image-address (without tag) with the given tag.
+        If credentials is None then the credentials which are defined for the registry on this machine (see get_tags) are used."""
+        host, repository = self.split_registry_address(registry_address)
+        if credentials is None:
+            credentials = self.__get_credentials(host)
+        response = self.__send_authorized_request("HEAD", f"https://{self.__get_api_host(host)}/v2/{repository}/manifests/{tag}", None, credentials, OCIRegistryClient.__accepted_manifest_media_types)[0]
+        digest: str = response.headers.get("Docker-Content-Digest")
+        GeneralUtilities.assert_condition(GeneralUtilities.string_has_content(digest), f"The registry did not return the digest of {registry_address}:{tag}.")
+        return digest
+
+    @GeneralUtilities.check_arguments
+    def delete_manifest(self, registry_address: str, digest: str, credentials: tuple[str, str]) -> None:
+        """Deletes the manifest (or image-index) with the given digest from the repository which is located at the given image-address.
+        Attention: This deletes all tags which refer to this digest. The blobs are not deleted, this must be done by the garbage-collection
+        of the registry. A custom deployed docker-registry supports this only if deleting is enabled (REGISTRY_STORAGE_DELETE_ENABLED=true).
+        If credentials is None then the credentials which are defined for the registry on this machine (see get_tags) are used."""
+        host, repository = self.split_registry_address(registry_address)
+        if credentials is None:
+            credentials = self.__get_credentials(host)
+        response = self.__send_authorized_request("DELETE", f"https://{self.__get_api_host(host)}/v2/{repository}/manifests/{digest}", None, credentials, None)[0]
+        GeneralUtilities.assert_condition(response.status_code == 202, f"Deleting {registry_address}@{digest} returned the unexpected status-code {response.status_code}.")
 
     @GeneralUtilities.check_arguments
     def get_platforms(self, registry_address: str, tag: str, credentials: tuple[str, str]) -> list[str]:
@@ -75,7 +119,7 @@ class OCIRegistryClient:
         api_host = self.__get_api_host(host)
         if credentials is None:
             credentials = self.__get_credentials(host)
-        response, authorization_header = self.__send_authorized_get_request(f"https://{api_host}/v2/{repository}/manifests/{tag}", None, credentials, OCIRegistryClient.__accepted_manifest_media_types)
+        response, authorization_header = self.__send_authorized_request("GET", f"https://{api_host}/v2/{repository}/manifests/{tag}", None, credentials, OCIRegistryClient.__accepted_manifest_media_types)
         manifest: dict = response.json()
         platforms: set[str] = set()
         if "manifests" in manifest:
@@ -85,7 +129,7 @@ class OCIRegistryClient:
                     platforms.add(OCIRegistryClient.__platform_to_string(child.get("platform") or {}))
         else:
             #a single-platform-image does not declare its platform in the manifest but in its configuration.
-            response, authorization_header = self.__send_authorized_get_request(f"https://{api_host}/v2/{repository}/blobs/{manifest['config']['digest']}", authorization_header, credentials, None)
+            response, authorization_header = self.__send_authorized_request("GET", f"https://{api_host}/v2/{repository}/blobs/{manifest['config']['digest']}", authorization_header, credentials, None)
             platforms.add(OCIRegistryClient.__platform_to_string(response.json()))
         return sorted(platforms)
 
@@ -113,25 +157,27 @@ class OCIRegistryClient:
         return OCIRegistryClient.__docker_hub_api_host if host == OCIRegistryClient.__docker_hub_address else host
 
     @GeneralUtilities.check_arguments
-    def __send_authorized_get_request(self, url: str, authorization_header: str, credentials: tuple[str, str], accept: str) -> tuple[requests.Response, str]:
-        """Sends a get-request and authenticates if the registry requires it. Returns the (successful) response and the authorization-header
-        which can be reused for further requests to the same repository."""
-        response = self.send_get_request(url, authorization_header, accept)
+    def __send_authorized_request(self, method: str, url: str, authorization_header: str, credentials: tuple[str, str], accept: str) -> tuple[requests.Response, str]:
+        """Sends a request and authenticates if the registry requires it. Returns the (successful) response and the authorization-header
+        which can be reused for further requests with the same method to the same repository."""
+        response = self.send_request(method, url, authorization_header, accept)
         if response.status_code == 401 and authorization_header is None:
             authorization_header = self.__get_authorization_header(response.headers.get("WWW-Authenticate"), credentials)
-            response = self.send_get_request(url, authorization_header, accept)
+            response = self.send_request(method, url, authorization_header, accept)
         response.raise_for_status()
         return (response, authorization_header)
 
     @GeneralUtilities.check_arguments
-    def send_get_request(self, url: str, authorization_header: str, accept: str) -> requests.Response:
-        """Sends a get-request. This is the only function of this class which communicates with a server."""
+    def send_request(self, method: str, url: str, authorization_header: str, accept: str) -> requests.Response:
+        """Sends a request with the given http-method (for example "GET"). This is the only function of this class which communicates with a server.
+        The certificates are verified as configured for the ssl-module of the current process (so an application can for example use the
+        trust-store of the operating-system by calling truststore.inject_into_ssl())."""
         headers = {}
         if authorization_header is not None:
             headers["Authorization"] = authorization_header
         if accept is not None:
             headers["Accept"] = accept
-        return requests.get(url, headers=headers, timeout=OCIRegistryClient.__timeout_in_seconds)
+        return requests.request(method, url, headers=headers, timeout=OCIRegistryClient.__timeout_in_seconds)
 
     @GeneralUtilities.check_arguments
     def __get_credentials(self, host: str) -> tuple[str, str]:
@@ -155,7 +201,7 @@ class OCIRegistryClient:
         token_parameters = {key: value for key, value in parameters.items() if key in ("service", "scope")}
         token_url = f"{parameters['realm']}?{urlencode(token_parameters)}"
         token_authorization_header = None if credentials is None else self.__get_basic_authorization_header(credentials)
-        response = self.send_get_request(token_url, token_authorization_header, None)
+        response = self.send_request("GET", token_url, token_authorization_header, None)
         response.raise_for_status()
         token_data = response.json()
         token = token_data.get("token") or token_data.get("access_token")

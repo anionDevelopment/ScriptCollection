@@ -27,7 +27,7 @@ The `state`-column reflects whether the feature is available (`available`) or on
 
 ## Findings
 
-This table collects all findings of code-reviews, security-checks, bug-searches, performance-analyses and similar checks of this repository, as defined by the specification `openspec/specs/common-projects-structure-architecture/spec.md`.
+This table collects all findings of code-reviews, security-checks, bug-searches, performance-analyses and similar checks of this repository, as defined by the specification `openspec/specs/common-projects-structure-findings/spec.md`.
 
 The findings SEC-22 to SEC-30 and OTH-5 were added on 2026-11-14 after they were verified against the source-code.
 
