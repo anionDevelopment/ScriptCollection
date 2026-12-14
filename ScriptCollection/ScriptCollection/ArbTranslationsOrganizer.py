@@ -1,8 +1,11 @@
 import json
 import os
+import re
+import xml.etree.ElementTree as ET
 from .GeneralUtilities import GeneralUtilities
 from .ScriptCollectionCore import ScriptCollectionCore
 from .XliffHelper import XliffHelper
+from .XliffPlaceholders import XliffPlaceholders
 
 
 class ARBTranslationHelper:
@@ -13,6 +16,25 @@ class ARBTranslationHelper:
 
     FileId = "flutterl10n"
     Original = "app_en.arb"
+
+    # A placeholder of an arb-message (for example "{name}"), which is a <ph> in the XLIFF-files.
+    PlaceholderPattern = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}")
+
+    @staticmethod
+    def build_unit(key: str, value: str, translation: str | None) -> ET.Element:
+        """An XLIFF <unit> for an arb-message, see XliffHelper.build_unit, whose placeholders are <ph>-elements."""
+        unit = XliffHelper.build_unit(key, value, translation)
+        XliffPlaceholders.convert_placeholders_of_unit(unit, ARBTranslationHelper.PlaceholderPattern)
+        return unit
+
+    @staticmethod
+    def convert_placeholders_of_file(xlf_file: str) -> None:
+        """Converts the placeholders which are still text in the XLIFF-file (for example in a file of an older version of
+        ScriptCollection) into <ph>-elements."""
+        root = ET.parse(xlf_file).getroot()
+        for unit in root.iter(XliffHelper.qualified_name("unit")):
+            XliffPlaceholders.convert_placeholders_of_unit(unit, ARBTranslationHelper.PlaceholderPattern)
+        XliffHelper.write_xliff2_tree(xlf_file, root)
 
     @staticmethod
     def arb_file_path(arb_folder: str, language: str) -> str:
@@ -54,8 +76,8 @@ class ARBTranslationHelper:
     @classmethod
     def read_effective_messages(cls, xlf_file: str) -> dict[str, str]:
         """For every <unit> of an XLIFF-file: its <target>-text if its segment has one, otherwise its <source>-text
-        (i.e. the value this message currently effectively has, translated or not). Returns an empty dict if the file
-        does not exist yet."""
+        (i.e. the value this message currently effectively has, translated or not), with the placeholders in the syntax
+        of arb-files. Returns an empty dict if the file does not exist yet."""
         if not os.path.isfile(xlf_file):
             return {}
         ns = {"x": XliffHelper.Namespace}
@@ -66,9 +88,10 @@ class ARBTranslationHelper:
                 continue
             target = segment.find("x:target", ns)
             source = segment.find("x:source", ns)
-            text = target.text if target is not None and target.text else (source.text if source is not None else None)
-            if text is not None:
-                messages[unit.get("id")] = text
+            if source is None:
+                continue
+            target_text = None if target is None else XliffPlaceholders.get_text(target, source)
+            messages[unit.get("id")] = target_text if target_text else XliffPlaceholders.get_text(source, source)
         return messages
 
 
@@ -114,7 +137,7 @@ class ArbTranslationsOrganizer:
             if os.path.isfile(xlf_file):
                 continue
             arb_messages=ARBTranslationHelper.read_arb_messages(ARBTranslationHelper.arb_file_path(arb_folder,language))
-            units=[XliffHelper.build_unit(key,value,arb_messages.get(key)) for key,value in english_messages.items()]
+            units=[ARBTranslationHelper.build_unit(key,value,arb_messages.get(key)) for key,value in english_messages.items()]
             XliffHelper.write_xliff2_file(xlf_file,self.BaseLanguage,language,ARBTranslationHelper.FileId,ARBTranslationHelper.Original,units)
 
     def __clean_up_arb_files(self,arb_folder:str,languages:list[str]):
@@ -127,11 +150,13 @@ class ArbTranslationsOrganizer:
     def __write_arb_entries_to_xlf_files(self,arb_folder:str,xlf_folder:str):
         #after this function all texts from arb_en.arb should be in messages.xlf (do not touch other files than these two in the other steps) replace the entire message content of all entries in xlf. arb_en.arb defines all "true" entries and this is the only source of truth. so messages.xlf should contain these and only these entries. simple algorithm: remove the entire content from messages.xlf, then for each entry in arb_en.arb create a new entry in messages.xlf with the same message-key and the same message-value.
         english_messages=ARBTranslationHelper.read_arb_messages(ARBTranslationHelper.arb_file_path(arb_folder,self.BaseLanguage))
-        units=[XliffHelper.build_unit(key,value,None) for key,value in english_messages.items()]
+        units=[ARBTranslationHelper.build_unit(key,value,None) for key,value in english_messages.items()]
         XliffHelper.write_xliff2_file(ARBTranslationHelper.base_xlf_file_path(xlf_folder),self.BaseLanguage,None,ARBTranslationHelper.FileId,ARBTranslationHelper.Original,units)
 
     def __sync_xlf_files(self,sc:ScriptCollectionCore,xlf_folder:str,languages:list[str])->dict[str,dict[int,float]]:
         #sync xlf-files. after this function the xlf files should be synchronized in that way that all xlf-files do have all values, does not matter if translated or untranslated (even if the xlf file for other languages than english should state it if a text is not translated in the usual way it is stated in xlf files). also ensure that the messages.<language>.xlf files do not have message-keys which are not contained in messages.xlf
+        for language in languages:
+            ARBTranslationHelper.convert_placeholders_of_file(ARBTranslationHelper.xlf_file_path(xlf_folder,language))
         return sc.sync_xlf2_files("messages",languages,xlf_folder)
 
     def __sync_xlf_files_to_arb_files(self,arb_folder:str,xlf_folder:str,languages:list[str]):

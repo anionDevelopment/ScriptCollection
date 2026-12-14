@@ -41,9 +41,11 @@ from .ProgramRunnerBase import ProgramRunnerBase
 from .ProgramRunnerPopen import ProgramRunnerPopen
 from .SCLog import SCLog, LogLevel
 from .XliffHelper import XliffHelper
+from .TranslationPlaceholders import TranslationPlaceholders
+from .XliffPlaceholders import XliffPlaceholders
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.7"
+version = "5.1.8"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -4738,8 +4740,8 @@ OCR-content:
         example "de") this is the source-text of the base file, for a culture (for example "de-AT") it is the text of its language,
         see __fill_untranslated_segments.
         In the end the updated language files are written to the disk.
-        Returns for each language (derived from the filename of the language-file) a dict which contains for each TranslationState
-        the percentage (as a value between 0.0 and 1.0) of translation-units which are in that state."""
+        Returns for each language and culture (derived from the filename of the language-file) a dict which contains for each TranslationState
+        the percentage (as a value between 0.0 and 1.0) of translation-units which are in that state, see __get_translation_state_statistics."""
         #The file which was parsed looks like:
         #<?xml version="1.0" encoding="UTF-8" ?>
         #<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en">
@@ -4826,30 +4828,12 @@ OCR-content:
                 for unit in lang_file_element.findall("x:unit", namespaces=NSMAP)
             }
 
-            # Calculate translation-state-statistics
-            state_name_to_state = {
-                "initial": TranslationState.Initial,
-                "translated": TranslationState.Translated,
-                "reviewed": TranslationState.Reviewed,
-                "final": TranslationState.Final,
-            }
-            state_counts = {state: 0 for state in state_name_to_state.values()}
-            total_segments = 0
-            for unit in current_units.values():
-                for segment in unit.findall("x:segment", namespaces=NSMAP):
-                    state_counts[state_name_to_state[segment.get("state", "initial")]] += 1
-                    total_segments += 1
-            if total_segments == 0:
-                percentages = {state: 0.0 for state in state_counts}
-            else:
-                percentages = {state: count / total_segments for state, count in state_counts.items()}
             language = os.path.basename(filepath).split(".")[-2]
-            result[language] = percentages
-
             fallback_units=units_of_languages.get(language.split("-")[0]) if "-" in language else None
             for unit_id, unit in current_units.items():
                 self.__fill_untranslated_segments(unit, base_units[unit_id], None if fallback_units is None else fallback_units[unit_id])
             units_of_languages[language]=current_units
+            result[language] = self.__get_translation_state_statistics(current_units, fallback_units)
 
             for unit in list(lang_file_element.findall("x:unit", namespaces=NSMAP)):
                 lang_file_element.remove(unit)
@@ -5003,6 +4987,31 @@ OCR-content:
         #the content of a source-element can contain inline-elements (for example placeholders), so comparing only the text is not sufficient.
         return (element.text or "")+"".join(ET.tostring(child, encoding="unicode") for child in element)
 
+    def __get_translation_state_statistics(self, units:dict[str,ET.Element], language_units:dict[str,ET.Element]|None)->dict[int,float]:
+        """Returns for each TranslationState the percentage (as a value between 0.0 and 1.0) of the segments of the units which are in
+        that state. A segment of a culture (for example "de-AT") which is filled by the text of its language (for example "de") counts
+        with the state of the segment of its language, because the application shows the text of the language for it.
+        language_units are the units of the language of a culture, or None if the units are the ones of a language."""
+        state_name_to_state = {
+            "initial": TranslationState.Initial,
+            "translated": TranslationState.Translated,
+            "reviewed": TranslationState.Reviewed,
+            "final": TranslationState.Final,
+        }
+        state_counts = {state: 0 for state in state_name_to_state.values()}
+        total_segments = 0
+        for unit_id, unit in units.items():
+            language_segments = [] if language_units is None else language_units[unit_id].findall(XliffHelper.qualified_name("segment"))
+            for index, segment in enumerate(unit.findall(XliffHelper.qualified_name("segment"))):
+                effective_segment = segment
+                if XliffHelper.is_filled_by_fallback(segment) and index < len(language_segments):
+                    effective_segment = language_segments[index]
+                state_counts[state_name_to_state[effective_segment.get("state", "initial")]] += 1
+                total_segments += 1
+        if total_segments == 0:
+            return {state: 0.0 for state in state_counts}
+        return {state: count / total_segments for state, count in state_counts.items()}
+
     def __fill_untranslated_segments(self, unit:ET.Element, base_unit:ET.Element, language_unit:ET.Element|None)->None:
         """Writes the fallback-text into the target of every segment which is not translated and marks it as not translated. A target
         which was not written by this function is kept (for example the translation of a source-text which was changed afterwards),
@@ -5080,8 +5089,8 @@ OCR-content:
         #sync existing files
         statistics = self.__sync_xlf2_files(base_file_xml, language_files_with_content)
 
-        #english and cultures with a country-code (e.g. "de-AT") are not contained in the result
-        return {language: percentages for language, percentages in statistics.items() if language != "en" and "-" not in language}
+        #english is not contained in the result, cultures with a country-code (e.g. "de-AT") are, see __get_translation_state_statistics
+        return {language: percentages for language, percentages in statistics.items() if language != "en"}
 
     @GeneralUtilities.check_arguments
     def translate_xlf_files_in_folder(self, folder: str, base_language: str, libre_translate_api_server: str):
@@ -5120,6 +5129,11 @@ OCR-content:
         """
         Translates all segments with state='initial' in a XLIFF 2.0 file.
         The target language is extracted from the filename (e.g. 'messages.es.xlf' -> 'es').
+        The inline-elements of a source (for example the <ph>-elements of placeholders) are sent to the translation-service
+        as tokens and are copied into the target (see XliffPlaceholders.get_text_with_tokens).
+        A translation which does not keep the placeholders of the source (see TranslationPlaceholders) is not used:
+        the segment stays unchanged in the state 'initial', so that the sync of the translations does not use a
+        damaged text and the segment can be translated again or by a human.
         """
         ns_uri = "urn:oasis:names:tc:xliff:document:2.0"
         ns = {"xliff": ns_uri}
@@ -5137,16 +5151,22 @@ OCR-content:
             if segment.get("state", "initial") != "initial":
                 continue
             source_el = segment.find("xliff:source", ns)
-            if source_el is None or not source_el.text:
+            if source_el is None:
                 continue
+            if not XliffPlaceholders.has_text_besides_inline_elements(source_el):
+                continue
+            text_to_translate = XliffPlaceholders.get_text_with_tokens(source_el)
 
-            translated_text = self.translate(source_el.text, base_language, target_language, libre_translate_api_server)
+            translated_text = self.translate(text_to_translate, base_language, target_language, libre_translate_api_server).strip()
+            if not TranslationPlaceholders.translation_keeps_placeholders(text_to_translate, translated_text):
+                self.log.log(f'The translation of "{text_to_translate}" into "{target_language}" in "{file}" does not keep the placeholders of the source and is therefore not used: "{translated_text}"', LogLevel.Warning)
+                continue
 
             target_el = segment.find("xliff:target", ns)
             if target_el is None:
                 target_el = ET.SubElement(segment, f"{{{ns_uri}}}target")
 
-            target_el.text = translated_text.strip()
+            XliffPlaceholders.set_text_from_tokens(target_el, translated_text, source_el)
             segment.set("state", "translated")
             segment.attrib.pop("subState", None)
 
