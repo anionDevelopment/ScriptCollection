@@ -6,6 +6,7 @@ from .GeneralUtilities import GeneralUtilities
 from .SCLog import LogLevel
 from .ScriptCollectionCore import ScriptCollectionCore
 from .XliffHelper import XliffHelper
+from .XliffPlaceholders import XliffPlaceholders
 
 
 class AndroidTranslationsOrganizer:
@@ -36,6 +37,10 @@ class AndroidTranslationsOrganizer:
 
     __format_specifier_pattern = re.compile(r"%(?:(?P<position>[0-9]+)\$)?[-#+0,(<]*[0-9]*(?:\.[0-9]+)?(?P<conversion>[a-zA-Z%])")
 
+    # The placeholders of a text which are a <ph> in the XLIFF-files: the format-specifiers and, in a text with markup, its tags.
+    __placeholder_pattern = __format_specifier_pattern
+    __placeholder_pattern_of_text_with_markup = re.compile(__format_specifier_pattern.pattern + r"|<[^<>]+>")
+
     def organize_translations(self, sc: ScriptCollectionCore, res_folder: str, xlf_folder: str, cultures: list[str]) -> dict[str, dict[int, float]]:
         """"cultures" are the available cultures, for example ["en", "de", "de-AT"].
         Returns the translation-state-statistics, see ScriptCollectionCore.sync_xlf2_files."""
@@ -50,6 +55,7 @@ class AndroidTranslationsOrganizer:
         default_resources = AndroidStringResources.read_folder(default_folder)
         self.__write_base_file(xlf_folder, default_resources)
         self.__create_missing_files(res_folder, xlf_folder, translated_cultures, default_resources)
+        self.__convert_placeholders_of_files(xlf_folder, translated_cultures, default_resources)
         statistics = sc.sync_xlf2_files("messages", translated_cultures, xlf_folder)
 
         self.__write_translations_to_resources(sc, res_folder, xlf_folder, translated_cultures, default_resources)
@@ -110,8 +116,34 @@ class AndroidTranslationsOrganizer:
         GeneralUtilities.assert_condition("other" in resource.texts, f'The plural "{resource.name}" has no item for the quantity "other".')
         return {quantity: resource.texts.get(quantity, resource.texts["other"]) for quantity in AndroidStringResources.PluralQuantities}
 
+    def __get_placeholder_pattern(self, text: AndroidText) -> re.Pattern:
+        return self.__placeholder_pattern_of_text_with_markup if text.has_markup else self.__placeholder_pattern
+
+    def __build_units(self, default_resources: dict[str, list[AndroidTextResource]], translations: dict[str, str]) -> list[ET.Element]:
+        units: list[ET.Element] = []
+        for resources in default_resources.values():
+            for resource in resources:
+                for key, text in self.__get_source_texts(resource).items():
+                    unit_id = self.__get_unit_id(resource, key)
+                    unit = XliffHelper.build_unit(unit_id, text.value, translations.get(unit_id))
+                    XliffPlaceholders.convert_placeholders_of_unit(unit, self.__get_placeholder_pattern(text))
+                    units.append(unit)
+        return units
+
+    def __convert_placeholders_of_files(self, xlf_folder: str, cultures: list[str], default_resources: dict[str, list[AndroidTextResource]]) -> None:
+        """Converts the placeholders which are still text in the XLIFF-files of the cultures (for example in a file of an older
+        version of ScriptCollection) into <ph>-elements, so that the sync does not consider their sources as changed."""
+        patterns = {self.__get_unit_id(resource, key): self.__get_placeholder_pattern(text) for resources in default_resources.values() for resource in resources for key, text in self.__get_source_texts(resource).items()}
+        for culture in cultures:
+            xlf_file = os.path.join(xlf_folder, f"messages.{culture}.xlf")
+            root = ET.parse(xlf_file).getroot()
+            for unit in root.iter(XliffHelper.qualified_name("unit")):
+                if unit.get("id") in patterns:
+                    XliffPlaceholders.convert_placeholders_of_unit(unit, patterns[unit.get("id")])
+            XliffHelper.write_xliff2_tree(xlf_file, root)
+
     def __write_base_file(self, xlf_folder: str, default_resources: dict[str, list[AndroidTextResource]]) -> None:
-        units = [XliffHelper.build_unit(self.__get_unit_id(resource, key), text.value, None) for resources in default_resources.values() for resource in resources for key, text in self.__get_source_texts(resource).items()]
+        units = self.__build_units(default_resources, {})
         ids = [unit.get("id") for unit in units]
         GeneralUtilities.assert_condition(len(ids) == len(set(ids)), "A text-resource is defined more than once in the default-resources.")
         XliffHelper.write_xliff2_file(os.path.join(xlf_folder, "messages.xlf"), self.BaseLanguage, None, self.__file_id, self.__original, units)
@@ -127,7 +159,7 @@ class AndroidTranslationsOrganizer:
                 for resource in resources:
                     for key, text in resource.texts.items():
                         existing[self.__get_unit_id(resource, key)] = text.value
-            units = [XliffHelper.build_unit(self.__get_unit_id(resource, key), text.value, existing.get(self.__get_unit_id(resource, key))) for resources in default_resources.values() for resource in resources for key, text in self.__get_source_texts(resource).items()]
+            units = self.__build_units(default_resources, existing)
             XliffHelper.write_xliff2_file(xlf_file, self.BaseLanguage, culture, self.__file_id, self.__original, units)
 
     def __read_targets(self, xlf_file: str) -> dict[str, tuple[str, str]]:
@@ -137,8 +169,11 @@ class AndroidTranslationsOrganizer:
         for unit in XliffHelper.read_units(xlf_file):
             segment = unit.find(XliffHelper.qualified_name("segment"))
             target: ET.Element = segment.find(XliffHelper.qualified_name("target"))
-            if target is not None and target.text and not XliffHelper.is_filled_by_fallback(segment):
-                result[unit.get("id")] = (target.text, segment.get("state", "initial"))
+            if target is None or XliffHelper.is_filled_by_fallback(segment):
+                continue
+            translation = XliffPlaceholders.get_text(target, segment.find(XliffHelper.qualified_name("source")))
+            if translation:
+                result[unit.get("id")] = (translation, segment.get("state", "initial"))
         return result
 
     def __get_format_arguments(self, text: str) -> dict[int, str]:

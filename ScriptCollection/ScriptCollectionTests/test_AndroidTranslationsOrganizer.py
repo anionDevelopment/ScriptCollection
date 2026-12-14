@@ -5,6 +5,7 @@ from ..ScriptCollection.AndroidStringResources import AndroidStringResources
 from ..ScriptCollection.AndroidTranslationsOrganizer import AndroidTranslationsOrganizer
 from ..ScriptCollection.ScriptCollectionCore import ScriptCollectionCore
 from ..ScriptCollection.XliffHelper import XliffHelper
+from ..ScriptCollection.XliffPlaceholders import XliffPlaceholders
 
 
 class AndroidTranslationsOrganizerTests(unittest.TestCase):
@@ -37,7 +38,8 @@ class AndroidTranslationsOrganizerTests(unittest.TestCase):
         file = os.path.join(folder, "xlf", f"messages.{culture}.xlf")
         units = XliffHelper.read_units(file)
         unit = next(unit for unit in units if unit.get("id") == unit_id)
-        source = unit.find(XliffHelper.qualified_name("segment")).find(XliffHelper.qualified_name("source")).text
+        source_element = unit.find(XliffHelper.qualified_name("segment")).find(XliffHelper.qualified_name("source"))
+        source = XliffPlaceholders.get_text(source_element, source_element)
         units[units.index(unit)] = XliffHelper.build_unit(unit_id, source, target)
         XliffHelper.write_xliff2_file(file, "en", culture, "android", "src/main/res/values", units)
 
@@ -112,6 +114,56 @@ class AndroidTranslationsOrganizerTests(unittest.TestCase):
                 # act and assert
                 with self.assertRaises(Exception):
                     self.__organize(folder, ["en", "de"])
+
+    def test_placeholders_are_ph_elements_in_the_xlf_files_and_format_specifiers_in_the_resources(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            self.__write_resources(os.path.join(folder, "res"), "values", self.default_strings)
+            self.__organize(folder, ["en", "de"])
+            self.__set_target(folder, "de", "string.copied", "%1$s kopiert")
+
+            # act
+            self.__organize(folder, ["en", "de"])
+
+            # assert
+            unit = next(unit for unit in XliffHelper.read_units(os.path.join(folder, "xlf", "messages.de.xlf")) if unit.get("id") == "string.copied")
+            segment = unit.find(XliffHelper.qualified_name("segment"))
+            for element_name in ["source", "target"]:
+                placeholders = segment.find(XliffHelper.qualified_name(element_name)).findall(XliffHelper.qualified_name("ph"))
+                assert [(placeholder.get("id"), placeholder.get("equiv")) for placeholder in placeholders] == [("0", "%1$s")]
+            assert segment.get("state") == "translated"
+            assert self.__read(folder, "values-de")["copied"] == {None: "%1$s kopiert"}
+
+    def test_tags_of_a_text_with_markup_are_ph_elements_in_the_xlf_files(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            self.__write_resources(os.path.join(folder, "res"), "values", '<string name="hint">Tap <b>here</b></string>')
+
+            # act
+            self.__organize(folder, ["en", "de"])
+
+            # assert
+            unit = XliffHelper.read_units(os.path.join(folder, "xlf", "messages.xlf"))[0]
+            source = unit.find(XliffHelper.qualified_name("segment")).find(XliffHelper.qualified_name("source"))
+            assert [placeholder.get("equiv") for placeholder in source.findall(XliffHelper.qualified_name("ph"))] == ["<b>", "</b>"]
+            assert XliffPlaceholders.get_text(source, source) == "Tap <b>here</b>"
+
+    def test_a_translated_xlf_file_with_placeholders_as_text_keeps_its_translations(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            # A file of an older version of ScriptCollection contains the placeholders as text.
+            self.__write_resources(os.path.join(folder, "res"), "values", '<string name="copied">Copied %1$s</string>')
+            os.makedirs(os.path.join(folder, "xlf"))
+            XliffHelper.write_xliff2_file(os.path.join(folder, "xlf", "messages.de.xlf"), "en", "de", "android", "src/main/res/values", [XliffHelper.build_unit("string.copied", "Copied %1$s", "%1$s kopiert")])
+
+            # act
+            self.__organize(folder, ["en", "de"])
+
+            # assert
+            segment = XliffHelper.read_units(os.path.join(folder, "xlf", "messages.de.xlf"))[0].find(XliffHelper.qualified_name("segment"))
+            assert segment.get("state") == "translated"
+            assert len(segment.find(XliffHelper.qualified_name("target")).findall(XliffHelper.qualified_name("ph"))) == 1
+            assert self.__read(folder, "values-de") == {"copied": {None: "%1$s kopiert"}}
 
     def test_culture_without_its_language_is_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

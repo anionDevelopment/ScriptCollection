@@ -11,7 +11,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from PIL import Image
 from ..ScriptCollection.GeneralUtilities import GeneralUtilities
-from ..ScriptCollection.ScriptCollectionCore import ScriptCollectionCore
+from ..ScriptCollection.ScriptCollectionCore import ScriptCollectionCore, TranslationState
 from ..ScriptCollection.ProgramRunnerBase import ProgramRunnerBase
 from ..ScriptCollection.ProgramRunnerSudo import SudoPopen
 
@@ -1836,6 +1836,25 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 assert segment.find(f"{{{self.xliff2_namespace}}}target").text == expected, language
                 assert segment.get("state") == "initial", language
 
+    def test_sync_xlf2_files_returns_the_statistics_of_the_cultures_with_the_state_of_their_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            # A segment of a culture which shows the text of its language counts with the state of the language, because the
+            # application shows that text. The segment itself stays in the state "initial", see __fill_untranslated_segments.
+            self.__write_xliff2_file(os.path.join(folder, "messages.xlf"), None, "Hello", None)
+            for language in ["de-AT", "fr", "fr-CH"]:
+                self.__write_xliff2_file(os.path.join(folder, f"messages.{language}.xlf"), language, "Hello", None)
+            self.__write_xliff2_file(os.path.join(folder, "messages.de.xlf"), "de", "Hello", "Hallo")
+
+            # act
+            statistics = ScriptCollectionCore().sync_xlf2_files("messages", ["de-AT", "de", "fr-CH", "fr"], folder)
+
+            # assert
+            assert sorted(statistics.keys()) == ["de", "de-AT", "fr", "fr-CH"]
+            assert statistics["de-AT"][TranslationState.Translated] == 1.0
+            assert statistics["fr-CH"][TranslationState.Initial] == 1.0
+            assert self.__read_segment_of_the_only_unit(os.path.join(folder, "messages.de-AT.xlf")).get("state") == "initial"
+
     def test_sync_xlf2_files_updates_a_fallback_until_the_unit_is_translated(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             # arrange
@@ -1939,6 +1958,55 @@ class ScriptCollectionCoreTests(unittest.TestCase):
             # A segment which was never translated has no state of its own, which is what "initial" means.
             assert untranslated_segment.get("state", "initial") == "initial"
             assert untranslated_segment.find(f"{{{self.xliff2_namespace}}}target") is None
+        finally:
+            GeneralUtilities.ensure_directory_does_not_exist(folder)
+
+    def test_translate_xlf_files_in_folder_does_not_use_a_translation_which_damages_the_placeholders(self) -> None:
+        # arrange
+        # A machine-translation can damage a placeholder (here "%1$s" becomes "%1$"). Such a text would let the
+        # application show a wrong text or crash, so the segment has to stay untranslated.
+        sc = ScriptCollectionCore()
+        folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
+        GeneralUtilities.ensure_directory_exists(folder)
+        try:
+            language_file = os.path.join(folder, "messages.ru.xlf")
+            self.__write_xliff2_file(language_file, "ru", "Version %1$s", None)
+
+            # act
+            with patch.object(ScriptCollectionCore, "get_supported_translation_languages", return_value={"ru"}):
+                with patch.object(ScriptCollectionCore, "translate", return_value="Версия %1$"):
+                    sc.translate_xlf_files_in_folder(folder, "en", "https://translation-service.example.com")
+
+            # assert
+            segment = self.__read_segment_of_the_only_unit(language_file)
+            assert segment.get("state", "initial") == "initial"
+            assert segment.find(f"{{{self.xliff2_namespace}}}target") is None
+        finally:
+            GeneralUtilities.ensure_directory_does_not_exist(folder)
+
+    def test_translate_xlf_files_in_folder_keeps_the_placeholders_of_the_source(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        folder = os.path.join(tempfile.gettempdir(), str(uuid.uuid4()))
+        GeneralUtilities.ensure_directory_exists(folder)
+        try:
+            language_file = os.path.join(folder, "messages.de.xlf")
+            self.__write_xliff2_file(language_file, "de", 'Objects of "<ph id="0" equiv="INTERPOLATION" disp="{{group}}"/>" for <ph id="1" equiv="{name}" disp="{name}"/>', None)
+
+            # act
+            with patch.object(ScriptCollectionCore, "get_supported_translation_languages", return_value={"de"}):
+                with patch.object(ScriptCollectionCore, "translate", return_value='Objekte von "{ph0}" für {ph1}') as translate:
+                    sc.translate_xlf_files_in_folder(folder, "en", "https://translation-service.example.com")
+
+            # assert
+            assert translate.call_args.args[0] == 'Objects of "{ph0}" for {ph1}'
+            segment = self.__read_segment_of_the_only_unit(language_file)
+            assert segment.get("state") == "translated"
+            target = segment.find(f"{{{self.xliff2_namespace}}}target")
+            assert target.text == 'Objekte von "'
+            assert [placeholder.get("id") for placeholder in target] == ["0", "1"]
+            assert target[0].get("disp") == "{{group}}"
+            assert target[0].tail == '" für '
         finally:
             GeneralUtilities.ensure_directory_does_not_exist(folder)
 
