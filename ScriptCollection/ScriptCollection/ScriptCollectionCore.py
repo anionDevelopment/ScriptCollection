@@ -45,7 +45,7 @@ from .TranslationPlaceholders import TranslationPlaceholders
 from .XliffPlaceholders import XliffPlaceholders
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.8"
+version = "5.1.9"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:

@@ -290,5 +290,4 @@ ScriptCollection does automatic version-bumps at multiple places when building c
 - Do not edit generated files (`Taskfile.yml`, generated diagrams, generated references, the synchronized skill-folders) manually. Change their source and regenerate them. See "Files which are generated and synchronized automatically".
 - Never bypass a failing script (for example by lowering the code-coverage-threshold or by regenerating baselines) without having understood the failure first.
 - The file `.ScriptCollection/.IsReadyToMerge` is not allowed to be created manually. It is managed automatically by the ScriptCollection system to indicate when a project is ready to be merged.
-
 <!-- This file is generated. Do not modify. -->
