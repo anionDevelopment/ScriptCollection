@@ -3,7 +3,6 @@ Albanian;sq;sqi;sq;sq;sq
 Amharic;am;amh;am;am;am
 Arabic;ar;ara;ar;ar;ar
 Armenian;hy;hye;hy;hy;hy
-Austro-Bavarian German;de;bar;de;de;de
 Aymara;ay;aym;ay;ay;ay
 Azerbaijani;az;aze;az;az;az
 Belarusian;be;bel;be;be;be
@@ -18,7 +17,6 @@ Chinese;zh;zho;zh;zh;zh
 Croatian;hr;hrv;hr;hr;hr
 Czech;cs;ces;cs;cs;cs
 Danish;da;dan;da;da;da
-Dari;fa;prs;fa;fa;fa
 Dutch;nl;nld;nl;nl;nl
 Dzongkha;dz;dzo;dz;dz;dz
 English;en;eng;en;en;en
@@ -31,7 +29,9 @@ Georgian;ka;kat;ka;ka;ka
 German;de;deu;de;de;de
 Greek;el;ell;el;el;el
 Guaraní;gn;grn;gn;gn;gn
+Gujarati;gu;guj;gu;gu;gu
 Haitian Creole;ht;hat;ht;ht;ht
+Hausa;ha;hau;ha;ha;ha
 Hebrew;he;heb;he;he;he
 Herero;hz;her;hz;hz;hz
 Hindi;hi;hin;hi;hi;hi
@@ -42,12 +42,15 @@ Indonesian;id;ind;id;id;id
 Irish;ga;gle;ga;ga;ga
 Italian;it;ita;it;it;it
 Japanese;ja;jpn;ja;ja;ja
+Javanese;jv;jav;jv;jv;jv
+Kannada;kn;kan;kn;kn;kn
 Kazakh;kk;kaz;kk;kk;kk
 Khmer;km;khm;km;km;km
 Kikongo;kg;kon;kg;kg;kg
 Kinyarwanda;rw;kin;rw;rw;rw
 Kirundi;rn;run;rn;rn;rn
 Korean;ko;kor;ko;ko;ko
+Kurdish;ku;kur;ku;ku;ku
 Kyrgyz;ky;kir;ky;ky;ky
 Lao;lo;lao;lo;lo;lo
 Latin;la;lat;la;la;la
@@ -60,6 +63,7 @@ Malagasy;mg;mlg;mg;mg;mg
 Malay;ms;msa;ms;ms;ms
 Maldivian;dv;div;dv;dv;dv
 Maltese;mt;mlt;mt;mt;mt
+Marathi;mr;mar;mr;mr;mr
 Marshallese;mh;mah;mh;mh;mh
 Mongolian;mn;mon;mn;mn;mn
 Māori;mi;mri;mi;mi;mi
@@ -73,6 +77,7 @@ Pashto;ps;pus;ps;ps;ps
 Persian (Farsi);fa;fas;fa;fa;fa
 Polish;pl;pol;pl;pl;pl
 Portuguese;pt;por;pt;pt;pt
+Punjabi;pa;pan;pa;pa;pa
 Quechua;qu;que;qu;qu;qu
 Romanian;ro;ron;ro;ro;ro
 Romansh;rm;roh;rm;rm;rm
@@ -88,12 +93,13 @@ Somali;so;som;so;so;so
 Sotho;st;sot;st;st;st
 Southern Ndebele;nr;nbl;nr;nr;nr
 Spanish;es;spa;es;es;es
+Sundanese;su;sun;su;su;su
 Swahili;sw;swa;sw;sw;sw
 Swazi;ss;ssw;ss;ss;ss
 Swedish;sv;swe;sv;sv;sv
-Swiss German;de;gsw;de;de;de
 Tajik;tg;tgk;tg;tg;tg
 Tamil;ta;tam;ta;ta;ta
+Telugu;te;tel;te;te;te
 Thai;th;tha;th;th;th
 Tigrinya;ti;tir;ti;ti;ti
 Tongan;to;ton;to;to;to
