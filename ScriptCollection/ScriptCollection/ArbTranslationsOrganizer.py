@@ -109,10 +109,12 @@ class ArbTranslationsOrganizer:
     def organize_translations(self,sc:ScriptCollectionCore,arb_folder:str,xlf_folder:str,languages:list[str])->dict[str,dict[int,float]]:#languages look like ["fr","de","es","de-CH","en-GB"]; "en" is not contained because en is always the default language.
         #after this function all texts in the arb files should be in the xlf files, and all texts in the xlf files should be in the arb files. see algorithm below
         #in general: arb_en.arb is the source of the truth regarding to which texts exist and the source of truth for the english texts.
+        #arb-files and xlf-files of languages which are not contained in languages (except the base-language) are deleted.
         #returns the translation-state-statistics of the xlf-files (not of the arb-files), see ScriptCollectionCore.sync_xlf2_files.
         GeneralUtilities.assert_folder_exists(arb_folder)
         GeneralUtilities.ensure_directory_exists(xlf_folder)
 
+        self.__remove_arb_files_of_obsolete_languages(arb_folder,languages)
         self.__ensure_arb_files_exist(arb_folder,languages)
         self.__ensure_xlf_files_exist(arb_folder,xlf_folder,languages)
         self.__clean_up_arb_files(arb_folder,languages)
@@ -120,6 +122,18 @@ class ArbTranslationsOrganizer:
         statistics=self.__sync_xlf_files(sc,xlf_folder,languages)
         self.__sync_xlf_files_to_arb_files(arb_folder,xlf_folder,languages)
         return statistics
+
+    def __remove_arb_files_of_obsolete_languages(self,arb_folder:str,languages:list[str]):
+        #after this function in arb_folder should be no arb-file of a language which is not contained in languages (the base-language is always kept). such a file would otherwise stay as translation which is not maintained anymore and flutter would still offer the language.
+        file_pattern=re.compile(r"^app_([A-Za-z]{2,3}(?:_[A-Za-z0-9]+)*)\.arb$")
+        for filename in os.listdir(arb_folder):
+            match=file_pattern.match(filename)
+            if match is None:
+                continue
+            language=match.group(1).replace("_","-")
+            arb_file=os.path.join(arb_folder,filename)
+            if language!=self.BaseLanguage and language not in languages and os.path.isfile(arb_file):
+                GeneralUtilities.ensure_file_does_not_exist(arb_file)
 
     def __ensure_arb_files_exist(self,arb_folder:str,languages:list[str]):
         #after this function in arb_folder should be an arb-file for each language in languages. create the file if it does not already exist.

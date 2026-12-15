@@ -66,3 +66,20 @@ class ArbTranslationsOrganizerTests(unittest.TestCase):
             assert segment.get("state") == "translated"
             assert self.__get_placeholders(segment.find(XliffHelper.qualified_name("target"))) == [("0", "{name}")]
             assert self.__read_arb(folder, "de")["greeting"] == "Servus {name}"
+
+    def test_the_files_of_languages_which_are_not_contained_anymore_are_removed(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            self.__write_arb(folder, "en", {"@@locale": "en", "greeting": "Hello"})
+            self.__write_arb(folder, "de", {"@@locale": "de", "greeting": "Hallo"})
+            self.__write_arb(folder, "ru", {"@@locale": "ru", "greeting": "Privet"})
+            self.__write_arb(folder, "zh_CN", {"@@locale": "zh_CN", "greeting": "Ni hao"})
+            os.makedirs(os.path.join(folder, "xlf"))
+            XliffHelper.write_xliff2_file(os.path.join(folder, "xlf", "messages.ru.xlf"), "en", "ru", "flutterl10n", "app_en.arb", [XliffHelper.build_unit("greeting", "Hello", "Privet")])
+
+            # act
+            self.__organize(folder)
+
+            # assert
+            assert sorted(os.listdir(os.path.join(folder, "arb"))) == ["app_de.arb", "app_en.arb"]
+            assert sorted(os.listdir(os.path.join(folder, "xlf"))) == ["messages.de.xlf", "messages.xlf"]

@@ -132,4 +132,5 @@ Use the following files to store draft-commit-messages and draft-commit-descript
 
 - `<repository>/.ScriptCollection/Cache/GitCommitMessageDraft.txt`: One line commit-message
 - `<repository>/.ScriptCollection/Cache/GitCommitDescriptionDraft.txt`: Optional multiline advanced commit description
+
 <!-- This file is generated. Do not modify. -->

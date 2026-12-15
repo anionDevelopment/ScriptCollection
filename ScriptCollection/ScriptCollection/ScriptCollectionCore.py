@@ -45,7 +45,7 @@ from .TranslationPlaceholders import TranslationPlaceholders
 from .XliffPlaceholders import XliffPlaceholders
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.9"
+version = "5.1.10"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -5063,6 +5063,7 @@ OCR-content:
         #languages=["de", "fr"] for example. the default-language (usually english) must not be included.
         #languages may contain culture-specific entries with a country-code (e.g. "de-AT"); in that case the language without the
         #country-code (e.g. "de") must also be contained in languages.
+        #files "<prefix>.<language>.xlf" in folder whose language is not contained in languages are deleted.
         base_file=os.path.join(folder, f"{prefix}.xlf")
         base_file_xml:ET.ElementTree=ET.parse(base_file)
         GeneralUtilities.assert_condition(self.is_xliff2_file(base_file), f"The base file '{base_file}' is not a valid XLIFF 2.0 file.")
@@ -5081,6 +5082,8 @@ OCR-content:
             GeneralUtilities.assert_condition(self.is_xliff2_file(language_file), f"The language file '{language_file}' is not a valid XLIFF 2.0 file.")
             language_files_with_content[language_file]=ET.parse(language_file)
 
+        self.__remove_xlf2_files_of_obsolete_languages(prefix, languages, folder)
+
         #the base file can be written by a tool of the platform (for example the text-extraction of angular), so it is normalized (trimmed texts, LF-line-endings) like the language files.
         for file_xml in [base_file_xml]+list(language_files_with_content.values()):
             self.__trim_texts(file_xml.getroot())
@@ -5091,6 +5094,15 @@ OCR-content:
 
         #english is not contained in the result, cultures with a country-code (e.g. "de-AT") are, see __get_translation_state_statistics
         return {language: percentages for language, percentages in statistics.items() if language != "en"}
+
+    def __remove_xlf2_files_of_obsolete_languages(self, prefix: str, languages: list[str], folder: str) -> None:
+        #a file "<prefix>.<language>.xlf" of a language which is not contained in languages anymore is not synchronized anymore and would contain outdated translations, so it is removed.
+        file_pattern = re.compile(rf"^{re.escape(prefix)}\.([A-Za-z]{{2,3}}(?:-[A-Za-z0-9]+)*)\.xlf$")
+        for filename in os.listdir(folder):
+            match = file_pattern.match(filename)
+            file = os.path.join(folder, filename)
+            if match is not None and match.group(1) not in languages and os.path.isfile(file):
+                GeneralUtilities.ensure_file_does_not_exist(file)
 
     @GeneralUtilities.check_arguments
     def translate_xlf_files_in_folder(self, folder: str, base_language: str, libre_translate_api_server: str):

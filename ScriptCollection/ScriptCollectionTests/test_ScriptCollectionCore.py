@@ -1786,6 +1786,21 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         finally:
             GeneralUtilities.ensure_directory_does_not_exist(folder)
 
+    def test_sync_xlf2_files_removes_the_files_of_languages_which_are_not_contained_anymore(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            self.__write_xliff2_file(os.path.join(folder, "messages.xlf"), None, "Hello", None)
+            self.__write_xliff2_file(os.path.join(folder, "messages.de.xlf"), "de", "Hello", "Hallo")
+            self.__write_xliff2_file(os.path.join(folder, "messages.ru.xlf"), "ru", "Hello", "Privet")
+            self.__write_xliff2_file(os.path.join(folder, "messages.zh-CN.xlf"), "zh-CN", "Hello", "Ni hao")
+            GeneralUtilities.write_text_to_file(os.path.join(folder, "messages.ru.txt"), "other file", self.encoding)
+
+            # act
+            ScriptCollectionCore().sync_xlf2_files("messages", ["de"], folder)
+
+            # assert
+            assert sorted(os.listdir(folder)) == ["messages.de.xlf", "messages.ru.txt", "messages.xlf"]
+
     def test_sync_xlf2_files_trims_the_texts_of_every_file(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             # arrange
