@@ -45,7 +45,7 @@ from .TranslationPlaceholders import TranslationPlaceholders
 from .XliffPlaceholders import XliffPlaceholders
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.10"
+version = "5.1.11"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -3226,13 +3226,17 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         return not version_string.endswith(".0")
 
     @GeneralUtilities.check_arguments
-    def generate_certificate_authority(self, folder: str, name: str, subj_c: str, subj_st: str, subj_l: str, subj_o: str, subj_ou: str, days_until_expire: int = None, password: str = None) -> None:
+    def generate_certificate_authority(self, folder: str, name: str, subj_c: str, subj_st: str, subj_l: str, subj_o: str, subj_ou: str, days_until_expire: int = None) -> None:
+        """Generates a self-signed CA-certificate using openssl (which must be available as command).
+        The following files are written into folder (existing files are overwritten): "<name>.key" (unencrypted private key) and "<name>.crt".
+        The CA-certificate contains basicConstraints (CA:TRUE) and keyUsage (keyCertSign, cRLSign), both critical, because strict
+        verification (for example VERIFY_X509_STRICT which is used by Python 3.13 respectively urllib3 2.x) rejects CA-certificates without keyUsage.
+        The private key is deliberately not encrypted, because sign_certificate uses it unattended; protect "<name>.key" by file-permissions instead.
+        days_until_expire defaults to 1825 days."""
         if days_until_expire is None:
             days_until_expire = 1825
-        if password is None:
-            password = GeneralUtilities.generate_password()
         GeneralUtilities.ensure_directory_exists(folder)
-        self.__run_openssl(['req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-days', str(days_until_expire), '-nodes', '-x509', '-subj', f'/C={subj_c}/ST={subj_st}/L={subj_l}/O={subj_o}/CN={name}/OU={subj_ou}', '-passout', f'pass:{password}', '-keyout', f'{name}.key', '-out', f'{name}.crt'], folder)
+        self.__run_openssl(['req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-days', str(days_until_expire), '-nodes', '-x509', '-subj', f'/C={subj_c}/ST={subj_st}/L={subj_l}/O={subj_o}/CN={name}/OU={subj_ou}', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-keyout', f'{name}.key', '-out', f'{name}.crt'], folder)
 
     @GeneralUtilities.check_arguments
     def generate_certificate(self, folder: str,  domain: str, filename: str, subj_c: str, subj_st: str, subj_l: str, subj_o: str, subj_ou: str, days_until_expire: int = None, password: str = None) -> None:
@@ -3268,6 +3272,9 @@ organizationUnit    = {subj_ou}
 commonName          = {domain}
 
 [v3_req]
+basicConstraints    = CA:FALSE
+keyUsage            = critical, digitalSignature, keyEncipherment
+extendedKeyUsage    = serverAuth
 subjectAltName      = @subject_alt_name
 
 [ subject_alt_name ]
