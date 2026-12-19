@@ -40,14 +40,14 @@ class SimulatedRemoteProgramRunner(ProgramRunnerBase):  # pylint: disable=abstra
     """Simulates a program-runner which executes programs not locally, by returning a predefined result for every program-call.
     This test-double deliberately implements only the methods which are required by the testcases which use it."""
     popen_factory = None
-    executed_calls: list[tuple[str, list[str]]] = None
+    executed_calls: list[tuple[str, list[str], str]] = None
 
     def __init__(self, popen_factory):
         self.popen_factory = popen_factory
         self.executed_calls = []
 
-    def run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None):
-        self.executed_calls.append((program, arguments_as_array))
+    def run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None, stdin_input: str = None):
+        self.executed_calls.append((program, arguments_as_array, stdin_input))
         return self.popen_factory()
 
     def will_be_executed_locally(self) -> bool:
@@ -266,16 +266,16 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         configuration-folder of the user who runs the test, and which looks for the environment-variables-configuration-file mounted by
         the host at the given path instead of at the path a real build-container has.
         The program-calls are collected instead of being executed, because a testcase must not depend on an installed docker.
-        Returns the instance and the list of the collected calls (as the arguments the docker-client was called with)."""
+        Returns the instance and the list of the collected calls (as the arguments the docker-client was called with, followed by the input which was written to its standard-input)."""
         result = ScriptCollectionCore()
         setattr(result, "get_scriptcollection_configuration_folder", lambda: configuration_folder)
         setattr(result, "get_environment_variables_file_in_container", lambda: mounted_environment_variables_file)
         executed_calls: list[str] = []
 
-        def run_program(program: str, arguments: str, *args, **kwargs) -> tuple[int, str, str, int]:
-            executed_calls.append(f"{program} {arguments}")
+        def run_program_argsasarray(program: str, arguments_as_array: list[str], *args, stdin_input: str = None, **kwargs) -> tuple[int, str, str, int]:
+            executed_calls.append(f"{program} {' '.join(arguments_as_array)} (stdin: {stdin_input})")
             return (0, GeneralUtilities.empty_string, GeneralUtilities.empty_string, 0)
-        setattr(result, "run_program", run_program)
+        setattr(result, "run_program_argsasarray", run_program_argsasarray)
         return (result, executed_calls)
 
     @staticmethod
@@ -299,7 +299,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 sc.login_to_defined_docker_registries()
 
                 # assert
-                assert executed_calls == ["docker login myregistry.example.com -u MyUser -p MyPassword"]
+                assert executed_calls == ["docker login myregistry.example.com --username MyUser --password-stdin (stdin: MyPassword)"]
 
     def test_login_uses_the_environment_variables_configuration_file_which_was_mounted_into_the_container(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_folder:
@@ -324,7 +324,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 # assert
                 #the file of the configuration-folder is not used in addition: inside a container that folder belongs to the
                 #container-user and therefore never contains the configuration of the machine on which the build was started.
-                assert executed_calls == ["docker login mountedregistry.example.com -u MountedUser -p MountedPassword"]
+                assert executed_calls == ["docker login mountedregistry.example.com --username MountedUser --password-stdin (stdin: MountedPassword)"]
 
     def test_login_uses_the_credentials_of_the_file_and_of_the_environment_together(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_folder:
@@ -348,7 +348,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 # assert
                 #a registry which is declared only in the file and a registry which is declared only in the environment are both used;
                 #sorted alphabetically by address, which is what makes the log-output deterministic.
-                assert executed_calls == ["docker login myotherregistry.example.com -u MyOtherUser -p MyOtherPassword", "docker login myregistry.example.com -u MyUser -p MyPassword"]
+                assert executed_calls == ["docker login myotherregistry.example.com --username MyOtherUser --password-stdin (stdin: MyOtherPassword)", "docker login myregistry.example.com --username MyUser --password-stdin (stdin: MyPassword)"]
 
     def test_login_prefers_the_file_over_the_environment_for_the_same_registry(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_folder:
@@ -371,7 +371,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
 
                 # assert
                 #the configuration-file has precedence, consistent with every other value resolved through resolve_environment_variables.
-                assert executed_calls == ["docker login myregistry.example.com -u FileUser -p FilePassword"]
+                assert executed_calls == ["docker login myregistry.example.com --username FileUser --password-stdin (stdin: FilePassword)"]
 
     def test_login_is_only_executed_once_per_instance(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_folder:
@@ -391,7 +391,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 # assert
                 #the credentials do not change while a process runs and everything which accesses a registry ensures the login, so
                 #without this the same login would be executed over and over again.
-                assert executed_calls == ["docker login myregistry.example.com -u MyUser -p MyPassword"]
+                assert executed_calls == ["docker login myregistry.example.com --username MyUser --password-stdin (stdin: MyPassword)"]
 
     def test_export_filemetadata(self) -> None:
         # arrange
@@ -1035,7 +1035,7 @@ class ScriptCollectionCoreTests(unittest.TestCase):
 
         # assert
         assert result == ["Basic", "Data", "Temp"]
-        assert runner.executed_calls == [("sclistfoldercontent", ["--path", "/Workspace", "--excludefiles", "--printonlynamewithoutpath"])]
+        assert runner.executed_calls == [("sclistfoldercontent", ["--path", "/Workspace", "--excludefiles", "--printonlynamewithoutpath"], None)]
 
     def test_list_content_raises_an_error_which_names_the_folder_if_the_not_local_listing_fails(self) -> None:
         # arrange
@@ -1786,6 +1786,21 @@ class ScriptCollectionCoreTests(unittest.TestCase):
         finally:
             GeneralUtilities.ensure_directory_does_not_exist(folder)
 
+    def test_sync_xlf2_files_removes_the_files_of_languages_which_are_not_contained_anymore(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            self.__write_xliff2_file(os.path.join(folder, "messages.xlf"), None, "Hello", None)
+            self.__write_xliff2_file(os.path.join(folder, "messages.de.xlf"), "de", "Hello", "Hallo")
+            self.__write_xliff2_file(os.path.join(folder, "messages.ru.xlf"), "ru", "Hello", "Privet")
+            self.__write_xliff2_file(os.path.join(folder, "messages.zh-CN.xlf"), "zh-CN", "Hello", "Ni hao")
+            GeneralUtilities.write_text_to_file(os.path.join(folder, "messages.ru.txt"), "other file", self.encoding)
+
+            # act
+            ScriptCollectionCore().sync_xlf2_files("messages", ["de"], folder)
+
+            # assert
+            assert sorted(os.listdir(folder)) == ["messages.de.xlf", "messages.ru.txt", "messages.xlf"]
+
     def test_sync_xlf2_files_trims_the_texts_of_every_file(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             # arrange
@@ -2080,6 +2095,18 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 sc.docker_login_with_retry("myregistry.example.com", "user", "wrong-password")
 
         assert used_registries == ["myregistry.example.com"]
+
+    def test_docker_login_passes_the_password_via_stdin_and_not_as_argument(self) -> None:
+        # arrange
+        program_runner = SimulatedRemoteProgramRunner(lambda: SudoPopen(0, GeneralUtilities.empty_string, GeneralUtilities.empty_string, 0))
+        sc = ScriptCollectionCore()
+        sc.program_runner = program_runner
+
+        # act
+        sc.docker_login("myregistry.example.com", "myuser", "mysecretpassword")
+
+        # assert
+        assert program_runner.executed_calls == [("docker", ["login", "myregistry.example.com", "--username", "myuser", "--password-stdin"], "mysecretpassword")]
 
     def test_increment_version_increments_the_patch_part(self) -> None:
         # arrange

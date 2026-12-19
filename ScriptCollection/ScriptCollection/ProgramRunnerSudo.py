@@ -79,9 +79,11 @@ class ProgramRunnerSudo(ProgramRunnerBase):
         return result
 
     @GeneralUtilities.check_arguments
-    def run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> Popen:
+    def run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None, stdin_input: str = None) -> Popen:
         if interactive:
             raise ValueError("Interactive execution is not supported in Sudo-runner")
+        if stdin_input is not None:
+            raise ValueError("stdin_input is not supported in Sudo-runner because its standard-input is used to pass the sudo-password")
         r: tuple[int, str, str, int] = self.run_program_internal(program, arguments_as_array, working_directory, custom_argument, env_vars)
         popen: SudoPopen = SudoPopen(r[0], r[1], r[2], r[3])
         return popen
@@ -93,9 +95,11 @@ class ProgramRunnerSudo(ProgramRunnerBase):
 
     # Return-values program_runner: Exitcode, StdOut, StdErr, Pid
     @GeneralUtilities.check_arguments
-    def run_program_argsasarray(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> tuple[int, str, str, int]:
+    def run_program_argsasarray(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None, stdin_input: str = None) -> tuple[int, str, str, int]:
         if interactive:
             raise ValueError("Interactive execution is not supported in Sudo-runner")
+        if stdin_input is not None:
+            raise ValueError("stdin_input is not supported in Sudo-runner because its standard-input is used to pass the sudo-password")
         return self.run_program_internal(program, arguments_as_array, working_directory, custom_argument, env_vars)
 
     # Return-values program_runner: Exitcode, StdOut, StdErr, Pid
