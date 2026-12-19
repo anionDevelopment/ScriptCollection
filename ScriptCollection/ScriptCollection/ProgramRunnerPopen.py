@@ -1,6 +1,9 @@
+import errno
 import os
 import sys
 from subprocess import DEVNULL, PIPE, Popen
+from threading import Thread
+from typing import IO
 from .GeneralUtilities import GeneralUtilities
 from .ProgramRunnerBase import ProgramRunnerBase
 
@@ -27,7 +30,8 @@ class ProgramRunnerPopen(ProgramRunnerBase):
         return arguments_for_process, env
 
     @GeneralUtilities.check_arguments
-    def run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> Popen:
+    def run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None, stdin_input: str = None) -> Popen:
+        GeneralUtilities.assert_condition(not (interactive and stdin_input is not None), "interactive and stdin_input can not be combined because both use the standard-input of the program.")
         arguments_for_process, env = self.__get_process_start_information(program, arguments_as_array, env_vars)
         try:
             # The output is read as bytes (no text=True) and decoded by the reader using GeneralUtilities.decode_program_output.
@@ -35,13 +39,47 @@ class ProgramRunnerPopen(ProgramRunnerBase):
             # programs (e.g. git) write UTF-8, so non-ascii-characters (e.g. umlauts in author-names) would be garbled.
             if interactive:
                 result = Popen(arguments_for_process, cwd=working_directory, stdout=PIPE, stderr=PIPE, shell=False, stdin=sys.stdin, env=env)  # pylint: disable=consider-using-with
+            elif stdin_input is not None:
+                result = Popen(arguments_for_process, cwd=working_directory, stdout=PIPE, stderr=PIPE, shell=False, stdin=PIPE, env=env)  # pylint: disable=consider-using-with
             else:
                 result = Popen(arguments_for_process, cwd=working_directory, stdout=PIPE, stderr=PIPE, shell=False, env=env)  # pylint: disable=consider-using-with
         except FileNotFoundError as fileNotFoundError:
             raise FileNotFoundError(f"Starting '{program}' in '{working_directory}' resulted in a FileNotFoundError: '{str(fileNotFoundError)}'")
         except NotADirectoryError as notADirectoryError:
             raise NotADirectoryError(f"Starting '{program}' in '{working_directory}' resulted in a NotADirectoryError: '{str(notADirectoryError)}'")
+        if stdin_input is not None:
+            # The input is written in a separate thread because the caller reads stdout and stderr only after this function returned:
+            # if the input is larger than the pipe-buffer and the program writes output before it read its whole input, then writing
+            # the input in this thread would block forever.
+            # The handle is removed from the process-object so that the writer-thread is its only user: otherwise Popen.communicate
+            # and Popen.__exit__ would close it as well, possibly while the writer-thread still writes to it.
+            stdin: IO = result.stdin
+            result.stdin = None
+            Thread(target=ProgramRunnerPopen.__write_to_stdin, args=(stdin, stdin_input), daemon=True).start()
         return result
+
+    @staticmethod
+    def __write_to_stdin(stdin: IO, stdin_input: str) -> None:
+        """Writes the given input UTF-8-encoded to the given standard-input of a program and closes it, so that the program gets an end-of-file.
+        If the program terminated without reading its whole input then the remaining input is discarded; its exit-code and its output are
+        evaluated by the caller."""
+        try:
+            stdin.write(stdin_input.encode("utf-8"))
+        except OSError as error:
+            ProgramRunnerPopen.__raise_if_error_is_not_caused_by_terminated_program(error)
+        finally:
+            try:
+                stdin.close()
+            except OSError as error:
+                ProgramRunnerPopen.__raise_if_error_is_not_caused_by_terminated_program(error)
+
+    @staticmethod
+    def __raise_if_error_is_not_caused_by_terminated_program(error: OSError) -> None:
+        """Writing to the standard-input of a program which already terminated raises a BrokenPipeError, on Windows an OSError with
+        errno EINVAL (subprocess.Popen.communicate handles both cases in the same way). Every other error is raised again."""
+        if isinstance(error, BrokenPipeError) or error.errno == errno.EINVAL:
+            return
+        raise error
 
     # Return-values program_runner: Exitcode, StdOut, StdErr, Pid
     @GeneralUtilities.check_arguments
@@ -55,8 +93,8 @@ class ProgramRunnerPopen(ProgramRunnerBase):
         return result
 
     @GeneralUtilities.check_arguments
-    def run_program_argsasarray(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> tuple[int, str, str, int]:
-        process: Popen = self.run_program_argsasarray_async_helper(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars)
+    def run_program_argsasarray(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None, stdin_input: str = None) -> tuple[int, str, str, int]:
+        process: Popen = self.run_program_argsasarray_async_helper(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars, stdin_input)
         return self.wait(process, custom_argument)
 
     @GeneralUtilities.check_arguments

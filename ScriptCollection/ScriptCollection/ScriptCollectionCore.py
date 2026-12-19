@@ -577,10 +577,9 @@ class ScriptCollectionCore:
 
     @GeneralUtilities.check_arguments
     def docker_login(self, registry: str, username: str, password: str) -> None:
-        """Logs in to the given docker-registry."""
-        arg = f"login {registry} -u {username} -p {password}"
-        arg_for_log = f"login {registry} -u {username} -p ***"
-        self.run_program("docker", arg, arguments_for_log=arg_for_log, print_live_output=self.log.loglevel == LogLevel.Debug)
+        """Logs in to the given docker-registry.
+        The password is passed via the standard-input ("--password-stdin") so that it is not visible in the argument-list of the process."""
+        self.run_program_argsasarray("docker", ["login", registry, "--username", username, "--password-stdin"], print_live_output=self.log.loglevel == LogLevel.Debug, stdin_input=password)
 
     @GeneralUtilities.check_arguments
     def docker_login_with_retry(self, registry: str, username: str, password: str, amount_of_attempts: int = 5) -> None:
@@ -2573,8 +2572,8 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
     # <run programs>
 
     @GeneralUtilities.check_arguments
-    def __run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  list[str] = None, custom_argument: object = None, interactive: bool = False, env_vars: dict = None) -> Popen:
-        popen: Popen = self.program_runner.run_program_argsasarray_async_helper(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars)
+    def __run_program_argsasarray_async_helper(self, program: str, arguments_as_array: list[str], working_directory: str, print_errors_as_information: bool, log_file: str, timeoutInSeconds: int, addLogOverhead: bool, title: str, log_namespace: str, arguments_for_log:  list[str], custom_argument: object, interactive: bool, env_vars: dict, stdin_input: str) -> Popen:
+        popen: Popen = self.program_runner.run_program_argsasarray_async_helper(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars, stdin_input)
         return popen
 
     @staticmethod
@@ -2701,7 +2700,7 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
                 raise ValueError(f"Reading the output of the process with process-id {p_id} failed.") from reader_error
 
     @GeneralUtilities.check_arguments
-    def run_program_argsasarray(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  list[str] = None, throw_exception_if_exitcode_is_not_zero: bool = True, custom_argument: object = None, interactive: bool = False, print_live_output: bool = False, env_vars: dict = None) -> tuple[int, str, str, int]:
+    def run_program_argsasarray(self, program: str, arguments_as_array: list[str] = [], working_directory: str = None, print_errors_as_information: bool = False, log_file: str = None, timeoutInSeconds: int = None, addLogOverhead: bool = False, title: str = None, log_namespace: str = "", arguments_for_log:  list[str] = None, throw_exception_if_exitcode_is_not_zero: bool = True, custom_argument: object = None, interactive: bool = False, print_live_output: bool = False, env_vars: dict = None, stdin_input: str = None) -> tuple[int, str, str, int]:
         """Runs a program synchronously and returns (exitcode, stdout, stderr, pid).
         Every element of arguments_as_array is passed to the program as exactly one argument; nothing is split at spaces.
         A relative working_directory is resolved against the current working-directory, None means the current working-directory
@@ -2709,6 +2708,9 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         stdout and stderr are returned without empty lines and without the trailing linebreak of each line. If log_file is given,
         their lines are additionally appended to that file (first the stdout-lines, then the stderr-lines).
         arguments_for_log replaces the arguments in the log-output, which is meant to keep secrets which are passed as argument out of the log.
+        If stdin_input is not None then it is written UTF-8-encoded to the standard-input of the program, which is closed afterwards. It is
+        meant for secrets which must not be visible in the argument-list of the process (for example passwords), so it is never logged and it
+        is not compared with the argument of mock-calls. It can not be combined with interactive.
         Failure-behavior: if throw_exception_if_exitcode_is_not_zero is set (default) a ValueError (containing stdout and stderr) is
         raised when the exitcode is not 0. A TimeoutError is raised if the program does not finish within timeoutInSeconds; the process
         is killed then.
@@ -2718,12 +2720,12 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         If call_program_runner_directly is set, the call is passed to the program-runner directly, without mocking, logging and
         exitcode-check."""
         if self.call_program_runner_directly:
-            return self.program_runner.run_program_argsasarray(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars)
+            return self.program_runner.run_program_argsasarray(program, arguments_as_array, working_directory, custom_argument, interactive, env_vars, stdin_input)
         GeneralUtilities.assert_not_null(arguments_as_array,"arguments_as_array must not be null")
-        return self.__run_program_argsasarray(program, arguments_as_array, ' '.join(arguments_as_array), working_directory, print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, arguments_for_log, throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars)
+        return self.__run_program_argsasarray(program, arguments_as_array, ' '.join(arguments_as_array), working_directory, print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, arguments_for_log, throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars, stdin_input)
 
     @GeneralUtilities.check_arguments
-    def __run_program_argsasarray(self, program: str, arguments_as_array: list[str], arguments_for_mock_lookup: str, working_directory: str, print_errors_as_information: bool, log_file: str, timeoutInSeconds: int, addLogOverhead: bool, title: str, log_namespace: str, arguments_for_log: list[str], throw_exception_if_exitcode_is_not_zero: bool, custom_argument: object, interactive: bool, print_live_output: bool, env_vars: dict) -> tuple[int, str, str, int]:
+    def __run_program_argsasarray(self, program: str, arguments_as_array: list[str], arguments_for_mock_lookup: str, working_directory: str, print_errors_as_information: bool, log_file: str, timeoutInSeconds: int, addLogOverhead: bool, title: str, log_namespace: str, arguments_for_log: list[str], throw_exception_if_exitcode_is_not_zero: bool, custom_argument: object, interactive: bool, print_live_output: bool, env_vars: dict, stdin_input: str) -> tuple[int, str, str, int]:
         """Implements run_program_argsasarray. 'arguments_for_mock_lookup' is the argument-string which is compared with the argument of the
         defined mock-calls, so that every public function can define the representation of the arguments which mock-calls are matched against."""
         try:
@@ -2754,7 +2756,7 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
             stderr: str = GeneralUtilities.empty_string
             pid: int = None
 
-            with self.__run_program_argsasarray_async_helper(program, arguments_as_array, working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, arguments_for_log, custom_argument, interactive, env_vars) as process:
+            with self.__run_program_argsasarray_async_helper(program, arguments_as_array, working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, arguments_for_log, custom_argument, interactive, env_vars, stdin_input) as process:
 
                 if log_file is not None:
                     GeneralUtilities.ensure_file_exists(log_file)
@@ -2826,7 +2828,7 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         The argument of a mock-call is compared with 'arguments' exactly as it was passed to this function (for example including double-quotes)."""
         if self.call_program_runner_directly:
             return self.program_runner.run_program(program, arguments, working_directory, custom_argument, interactive, env_vars)
-        return self.__run_program_argsasarray(program, GeneralUtilities.arguments_to_array(arguments), GeneralUtilities.str_none_safe(arguments), working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, GeneralUtilities.arguments_to_array(arguments_for_log), throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars)
+        return self.__run_program_argsasarray(program, GeneralUtilities.arguments_to_array(arguments), GeneralUtilities.str_none_safe(arguments), working_directory,  print_errors_as_information, log_file, timeoutInSeconds, addLogOverhead, title, log_namespace, GeneralUtilities.arguments_to_array(arguments_for_log), throw_exception_if_exitcode_is_not_zero, custom_argument, interactive, print_live_output, env_vars, None)
 
     @GeneralUtilities.check_arguments
     def path_is_allowed_within_base_folder(self, path: str, base_folder: str, excluded_folders: list[str]) -> bool:
