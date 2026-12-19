@@ -506,10 +506,9 @@ def GenerateCertificateAuthority() -> int:
     parser.add_argument('--subj_o', required=True)
     parser.add_argument('--subj_ou', required=True)
     parser.add_argument('--days_until_expire', required=False, default=None, type=int)
-    parser.add_argument('--password', required=False, default=None)
     args = parser.parse_args()
-    
-    ScriptCollectionCore().generate_certificate_authority(os.getcwd(), args.name, args.subj_c, args.subj_st, args.subj_l, args.subj_o, args.subj_ou, args.days_until_expire, args.password)
+
+    ScriptCollectionCore().generate_certificate_authority(os.getcwd(), args.name, args.subj_c, args.subj_st, args.subj_l, args.subj_o, args.subj_ou, args.days_until_expire)
     return 0
 
 
