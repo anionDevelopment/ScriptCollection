@@ -99,16 +99,20 @@ class TFCPS_CodeUnitSpecific_Flutter_Functions(TFCPS_CodeUnitSpecific_Base):
             elif target == "windows":
                 # Windows-builds prefer a Windows-task-runner - even when building on a Windows-client - so that all builds
                 # are produced uniformly in the same defined environment. See the remote-build-article in the reference. If
-                # no runner is configured, fall back to building locally instead of failing, so a development machine
-                # without a configured runner is not blocked. This is the one exception to "no fallbacks": it only applies
+                # no Windows-runner is configured, fall back to building locally instead of failing, so a development machine
+                # without a configured Windows-runner is not blocked. Whether a runner for another operating-system is
+                # configured does not matter for this: such a runner can not build the windows-target, so a machine which
+                # only has for example an Android-runner configured is in the same situation as one without any runner.
+                # This is the one exception to "no fallbacks": it only applies
                 # when this process itself already runs on Windows (a container never does, even on a Windows host, so a
-                # containerized build without a configured runner still fails as before) and only when the local
+                # containerized build without a configured Windows-runner still fails as before) and only when the local
                 # prerequisites for it (flutter and the Visual-Studio-C++-toolchain "flutter build windows" needs) are
                 # actually available - a machine which lacks them falls through to the runner-branch below, which raises a
-                # clear "no runner configured"-error instead of a local build failing with a toolchain-error.
+                # clear error which names the missing runner instead of a local build failing with a toolchain-error.
+                # The runners are asked last, because that is the only one of the conditions which needs the network.
                 windows_release_folder = os.path.join(src_folder, "build/windows/x64/runner/Release")
-                if platform.system() == "Windows" and not TFCPS_RemoteBuild(self._protected_sc).has_any_runner_configured() and self.__local_windows_build_prerequisites_are_available():
-                    self._protected_sc.log.log("No remote-build-runner is configured; building the windows-target locally "
+                if platform.system() == "Windows" and self.__local_windows_build_prerequisites_are_available() and not TFCPS_RemoteBuild(self._protected_sc).has_runner_configured_for(RunnerOperatingSystem.Windows):
+                    self._protected_sc.log.log("No remote-build-runner which provides Windows is configured; building the windows-target locally "
                                                 "instead. This build is not guaranteed to be produced in the same uniform "
                                                 "environment as a runner-built one.", LogLevel.Warning)
                     self._protected_sc.run_with_epew("flutter", "build windows", src_folder)
