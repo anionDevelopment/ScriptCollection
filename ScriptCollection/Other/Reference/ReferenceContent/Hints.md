@@ -18,6 +18,12 @@ To create a release the following tools are also required:
 - `gh`
 - `twine`
 
+## SBOM of node-codeunits
+
+The SBOM of a node-codeunit is written as XML by `cyclonedx-npm`.
+Since `@cyclonedx/cyclonedx-npm` 7.0.0 the XML-output requires the npm-package `xmlbuilder2`, which is not installed together with it anymore, so it has to be installed globally as well (a version which the `@cyclonedx/cyclonedx-library` used by `cyclonedx-npm` supports, currently `^3.0.2||^4.0.0`), for example `npm install -g xmlbuilder2@4.1.0`.
+Otherwise the build fails with "No XmlStringifier available".
+
 ## IDE
 
 The recommended IDE for this code-unit is [Visual Studio Code](https://code.visualstudio.com/).

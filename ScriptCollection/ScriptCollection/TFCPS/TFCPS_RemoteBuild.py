@@ -94,6 +94,18 @@ class TFCPS_RemoteBuild:
         return len(self.__load_runner_endpoints()) > 0
 
     @GeneralUtilities.check_arguments
+    def has_runner_configured_for(self, required_os: RunnerOperatingSystem) -> bool:
+        """Whether at least one of the configured remote-build-runners provides the given operating-system. That a
+        runner is configured at all does not answer this: a runner only builds for the operating-system it provides, so
+        for example a configured Android-runner does not make a windows-build possible.
+        The configuration does not state which runner provides which operating-system, so the configured runners are
+        asked. If none of them can be reached, the answer is unknown and this fails (see __find_runner_for_os)."""
+        endpoints = self.__load_runner_endpoints()
+        if len(endpoints) == 0:
+            return False
+        return self.__find_runner_for_os(endpoints, required_os) is not None
+
+    @GeneralUtilities.check_arguments
     def run_program_on_runner(self, required_os: RunnerOperatingSystem, repository_folder: str, codeunit_name: str, program: str, arguments: list[str], working_directory: str, result_folder: str, folders_which_are_not_transferred: list[str], environment_variables: dict[str, str], poll_interval_in_seconds: int = 3, timeout_in_seconds: int = 60*60) -> None:
         """Runs the given program on a runner which provides the given operating-system, see the docstring of this class.
 
@@ -110,7 +122,10 @@ class TFCPS_RemoteBuild:
         assert_runner_applied_environment_variables)."""
         endpoints = self.__load_runner_endpoints()
         if len(endpoints) == 0:
-            raise ValueError("No remote-build-runner is configured. Define runners either in "
+            #The required operating-system is stated, because it is what tells the reader which runner is missing: without
+            #it the message reads as if any runner would do, while only one which provides this operating-system helps.
+            raise ValueError(f"No remote-build-runner is configured, but one which provides the operating-system '{required_os.value}' "
+                             f"is required to run '{program} {' '.join(arguments)}' for codeunit '{codeunit_name}'. Define runners either in "
                              f"'{os.path.join(self.__sc.get_scriptcollection_configuration_folder(), 'TFCPS', 'Runner.csv')}' "
                              "(one line per runner in the format 'url;user;password') or via environment-variables "
                              "'Runner_<name>_URL', 'Runner_<name>_Username' and 'Runner_<name>_Password'.")
@@ -314,6 +329,15 @@ class TFCPS_RemoteBuild:
 
     @GeneralUtilities.check_arguments
     def __select_runner_for_os(self, endpoints: list[RunnerEndpoint], required_os: RunnerOperatingSystem) -> RunnerEndpoint:
+        endpoint = self.__find_runner_for_os(endpoints, required_os)
+        if endpoint is None:
+            raise ValueError(f"No configured remote-build-runner provides the required operating-system '{required_os.value}'.")
+        return endpoint
+
+    @GeneralUtilities.check_arguments
+    def __find_runner_for_os(self, endpoints: list[RunnerEndpoint], required_os: RunnerOperatingSystem) -> RunnerEndpoint:
+        """Returns the first of the given runners which provides the required operating-system, or None if none of them
+        does. Fails if none of the given runners can be reached, because the answer is unknown then."""
         # The configuration does not state which runner provides which operating-system, so each configured runner is asked
         # (via its "GET /os"-endpoint) and the first one matching the required operating-system is used.
         runners_which_could_not_be_reached: list[str] = []
@@ -332,7 +356,7 @@ class TFCPS_RemoteBuild:
                 self.__sc.log.log_exception(f"Could not query the operating-system of the runner '{endpoint.url}'.", exception, LogLevel.Warning)
         if len(runners_which_could_not_be_reached) == len(endpoints):
             raise ValueError(f"None of the configured remote-build-runners could be reached, so whether one of them provides the required operating-system '{required_os.value}' is unknown: {' '.join(runners_which_could_not_be_reached)}")
-        raise ValueError(f"No configured remote-build-runner provides the required operating-system '{required_os.value}'.")
+        return None
 
     @GeneralUtilities.check_arguments
     def __http(self, endpoint: RunnerEndpoint, method: str, path: str, timeout_in_seconds: int, extra_headers: dict = None, body: bytes = None) -> tuple[int, bytes]:
