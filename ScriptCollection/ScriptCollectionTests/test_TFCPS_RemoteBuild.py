@@ -183,6 +183,71 @@ class TFCPS_RemoteBuildTests(unittest.TestCase):
         # assert
         self.assertIn("does not know the job 'job1'", str(raised.exception))
 
+    def test_run_program_on_runner_states_required_operating_system_if_no_runner_is_configured(self) -> None:
+        # arrange
+        sc = ScriptCollectionCore()
+        sc.log.loglevel = LogLevel.Quiet
+        remote_build = TFCPS_RemoteBuild(sc)
+        repository = os.path.join(tempfile.gettempdir(), "repository")
+
+        # act
+        with patch.object(remote_build, "_TFCPS_RemoteBuild__load_runner_endpoints", return_value=[]):
+            with self.assertRaises(ValueError) as raised:
+                remote_build.run_program_on_runner(RunnerOperatingSystem.Windows, repository, "MyCodeUnit", "flutter", ["build", "windows"], repository, os.path.join(repository, "build"), [], {})
+
+        # assert
+        self.assertIn("No remote-build-runner is configured", str(raised.exception))
+        self.assertIn("operating-system 'Windows'", str(raised.exception))
+        self.assertIn("'flutter build windows'", str(raised.exception))
+        self.assertIn("codeunit 'MyCodeUnit'", str(raised.exception))
+
+    def test_has_runner_configured_for_is_false_if_no_runner_is_configured(self) -> None:
+        # arrange
+        remote_build, done_requests = create_remote_build_with_answers([])
+
+        # act
+        with patch.object(remote_build, "_TFCPS_RemoteBuild__load_runner_endpoints", return_value=[]):
+            result = remote_build.has_runner_configured_for(RunnerOperatingSystem.Windows)
+
+        # assert
+        self.assertFalse(result)
+        self.assertEqual([], done_requests)
+
+    def test_has_runner_configured_for_is_false_if_only_a_runner_for_another_operating_system_is_configured(self) -> None:
+        # arrange
+        remote_build, done_requests = create_remote_build_with_answers([(200, b"Android")])
+
+        # act
+        with patch.object(remote_build, "_TFCPS_RemoteBuild__load_runner_endpoints", return_value=[create_endpoint()]):
+            result = remote_build.has_runner_configured_for(RunnerOperatingSystem.Windows)
+
+        # assert
+        self.assertFalse(result)
+        self.assertEqual([("GET", "/os")], done_requests)
+
+    def test_has_runner_configured_for_is_true_if_a_configured_runner_provides_the_operating_system(self) -> None:
+        # arrange
+        remote_build, _ = create_remote_build_with_answers([(200, b"Android"), (200, b"Windows")])
+
+        # act
+        with patch.object(remote_build, "_TFCPS_RemoteBuild__load_runner_endpoints", return_value=[create_endpoint(), create_endpoint()]):
+            result = remote_build.has_runner_configured_for(RunnerOperatingSystem.Windows)
+
+        # assert
+        self.assertTrue(result)
+
+    def test_has_runner_configured_for_fails_if_no_configured_runner_can_be_reached(self) -> None:
+        # arrange
+        remote_build, _ = create_remote_build_with_answers([RunnerNotReachableError("The runner could not be reached.")])
+
+        # act
+        with patch.object(remote_build, "_TFCPS_RemoteBuild__load_runner_endpoints", return_value=[create_endpoint()]):
+            with self.assertRaises(ValueError) as raised:
+                remote_build.has_runner_configured_for(RunnerOperatingSystem.Windows)
+
+        # assert
+        self.assertIn("None of the configured remote-build-runners could be reached", str(raised.exception))
+
     def test_http_states_which_request_could_not_reach_which_runner(self) -> None:
         # arrange
         sc = ScriptCollectionCore()

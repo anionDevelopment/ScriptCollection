@@ -184,14 +184,14 @@ That destroys everything of that codeunit which is not part of the answer of the
 
 ## Why windows-, macos-, ios- and android-builds use a runner
 
-The flutter-codeunit delegates `windows`-, `macos`-, `ios`- and `android`-builds to a runner - even a windows-build started on a Windows-developer-client is delegated to the Windows-runner if a runner is configured.
+The flutter-codeunit delegates `windows`-, `macos`-, `ios`- and `android`-builds to a runner - even a windows-build started on a Windows-developer-client is delegated to the Windows-runner if a Windows-runner is configured.
 The reason is **uniform builds**:
 every build of a given target is produced in the same, defined environment, independent of which developer-machine or pipeline triggered it.
 This avoids subtle differences between locally-built and pipeline-built artifacts.
 For `android` there is the additional reason that the Android-SDK/NDK is not installed anywhere except on the Android-runner.
 
-The one exception is the `windows`-target: if no runner is configured at all, the process itself runs on Windows (a build in a container never does) and the local prerequisites are available (`flutter` and a Visual-Studio-installation with the C++-toolchain, detected via `vswhere`), the windows-target is built locally instead, with a warning that this build is not produced in the uniform environment of a runner.
-Otherwise a windows-build without a configured runner fails like the other targets.
+The one exception is the `windows`-target: if none of the configured runners provides Windows (which includes that no runner is configured at all; a runner for another operating-system, for example an Android-runner, can not build the windows-target), the process itself runs on Windows (a build in a container never does) and the local prerequisites are available (`flutter` and a Visual-Studio-installation with the C++-toolchain, detected via `vswhere`), the windows-target is built locally instead, with a warning that this build is not produced in the uniform environment of a runner.
+Otherwise a windows-build without a configured Windows-runner fails like the other targets.
 
 ## Runner-configuration (client-side)
 
