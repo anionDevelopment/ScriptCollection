@@ -8,6 +8,18 @@ For typically used tools the [Tools](#tools)-section contains a short descriptio
 
 ### Requirements
 
+#### Links between the documentation-files
+
+After the reference of a code-unit is generated, `scbuildcodeunits` checks that its central documentation-files are reachable by relative links and logs a warning for each missing link (the build does not fail):
+
+- `<repository>/ReadMe.md` links `./<code-unit-name>/ReadMe.md`.
+- `<code-unit-name>/ReadMe.md` links `./Other/Reference/ReferenceContent/index.md` and `./Other/Reference/ReferenceContent/Hints.md`.
+- `<code-unit-name>/ReadMe.md` links `./Other/Reference/ReferenceContent/API/toc.md`, if this file exists.
+- `<code-unit-name>/Other/Reference/ReferenceContent/index.md` links `./Articles/<article>.md` for each article in the folder `Articles`.
+
+A link counts if it points to the expected file relative to the folder of the linking file, so for example `./Articles/X.md`, `Articles/X.md` and `./Articles/X.md#section` are equivalent.
+Absolute links (for example `https://...`) do not count.
+
 ### Configuration
 
 #### localhost.private-hosts-entry

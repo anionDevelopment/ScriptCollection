@@ -33,6 +33,41 @@ class TFCPS_CodeUnit_BuildCodeUnit:
         self.use_cache = use_cache
         self.is_pre_merge=is_pre_merge
         self.fast_lane=fast_lane
+        
+    def __check_codeunit_links(self) -> None:
+        # Checks that the central documents of the repository and of the codeunit are reachable by links, starting at the readme of the repository.
+        repository_readme_file: str = os.path.join(self.repository_folder, "ReadMe.md")
+        codeunit_readme_file: str = os.path.join(self.codeunit_folder, "ReadMe.md")
+        self.__warn_if_link_does_not_exist(repository_readme_file, f"./{self.codeunit_name}/ReadMe.md")
+        self.__warn_if_link_does_not_exist(codeunit_readme_file, "./Other/Reference/ReferenceContent/index.md")
+        self.__warn_if_link_does_not_exist(codeunit_readme_file, "./Other/Reference/ReferenceContent/Hints.md")
+        api_toc_relative_path: str = "./Other/Reference/ReferenceContent/API/toc.md"
+        if os.path.isfile(os.path.join(self.codeunit_folder, api_toc_relative_path)):
+            self.__warn_if_link_does_not_exist(codeunit_readme_file, api_toc_relative_path)
+
+    def __warn_if_link_does_not_exist(self, source_file: str, expected_relative_link: str) -> None:
+        # Logs a warning if the markdown-file source_file does not contain a relative link to expected_relative_link (relative to the folder of source_file).
+        # Notations which point to the same file (for example with or without "./" or with an anchor like "#section") are treated as equal.
+        if not os.path.isfile(source_file):
+            self.sc.log.log(f"\"{source_file}\" does not exist, so it can not link \"{expected_relative_link}\".", LogLevel.Warning)
+            return
+        expected_target_file: str = os.path.normcase(os.path.abspath(os.path.join(os.path.dirname(source_file), expected_relative_link)))
+        linked_files: list[str] = [os.path.normcase(linked_file) for linked_file in self.__get_relatively_linked_files(source_file)]
+        if expected_target_file not in linked_files:
+            self.sc.log.log(f"\"{expected_relative_link}\" is not linked in \"{source_file}\".", LogLevel.Warning)
+
+    @staticmethod
+    def __get_relatively_linked_files(markdown_file: str) -> list[str]:
+        # Returns the absolute paths of all files which are linked by relative markdown-links (for example "[text](./Folder/File.md#section)") in the given file.
+        # Links with a scheme (for example "https://...") or which only point to an anchor in the same file are ignored.
+        content: str = GeneralUtilities.read_text_from_file(markdown_file)
+        result: list[str] = []
+        for match in re.finditer(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)", content):
+            link_target: str = match.group(1).split("#", 1)[0]
+            if len(link_target) == 0 or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", link_target) or link_target.startswith("//"):
+                continue
+            result.append(os.path.abspath(os.path.join(os.path.dirname(markdown_file), link_target)))
+        return result
 
     def __check_article_links(self) -> None:
         reference_content_folder: str = os.path.join(self.codeunit_folder, "Other", "Reference", "ReferenceContent")
@@ -40,12 +75,10 @@ class TFCPS_CodeUnit_BuildCodeUnit:
         if not os.path.isdir(articles_folder):
             return
         index_file: str = os.path.join(reference_content_folder, "index.md")
-        index_content: str = GeneralUtilities.read_text_from_file(index_file)
         GeneralUtilities.assert_file_exists(index_file)
         for article_file in sorted(os.listdir(articles_folder)):
             if article_file.lower().endswith(".md") and os.path.isfile(os.path.join(articles_folder, article_file)):
-                if f"(./Articles/{article_file})" not in index_content:
-                    self.sc.log.log(f"Article \"{article_file}\" is not linked in \"{index_file}\".", LogLevel.Warning)
+                self.__warn_if_link_does_not_exist(index_file, f"./Articles/{article_file}")
     
     @GeneralUtilities.check_arguments
     def build_codeunit(self) -> None:
@@ -90,7 +123,6 @@ class TFCPS_CodeUnit_BuildCodeUnit:
                 self.sc.log.log(line, LogLevel.Warning)
             for line in GeneralUtilities.string_to_lines(linting_result[2]):
                 self.sc.log.log(line, LogLevel.Warning)
-        self.__check_article_links()
 
         self.sc.log.log("Generate reference...")
         try:
@@ -98,6 +130,10 @@ class TFCPS_CodeUnit_BuildCodeUnit:
         except Exception as e:
             self.sc.log.log_exception(f"Generating reference failed with the following error",e, LogLevel.Warning)
         self.verify_artifact_exists(self.codeunit_folder, dict[str, bool]({"Reference": True}))
+
+        # The link-checks run after the reference-generation, because it generates files which are checked (for example "API/toc.md").
+        self.__check_codeunit_links()
+        self.__check_article_links()
 
         if os.path.isfile(os.path.join(self.codeunit_folder, "Other", "OnBuildingFinished.py")):
             self.sc.log.log('Finalize building codeunits...')
