@@ -38,6 +38,12 @@ Flutter's `linux`-target is *not* part of this mechanism, even though it is also
      against folders which do not exist there. Such a folder is left out while the archive is packed and is not
      removed from the working-tree of the developer, which a tool of theirs (for example the dart-extension of an ide)
      may fill again at any moment anyway.
+   - `run_program_on_remote_runner` additionally leaves out the build-artifacts the codeunit never reads:
+     `<repository>/Other/Resources/Artifacts` (the artifacts of the whole product) and `<other codeunit>/Other/Artifacts`
+     of every other codeunit. A codeunit uses another codeunit only through its own
+     `Other/Resources/DependentCodeUnits`-folder, so nothing on the runner reads them, while they are easily hundreds of
+     megabytes (for example exported container-images) and make the submit of the job run into the timeout of the
+     request. The artifacts-folder of the codeunit itself is transferred.
 2. The runner answers the submit **as soon as the archive has arrived** and does everything else in the job: it extracts
    the archive into a **fresh, empty workspace** (isolation), runs the requested program on its operating-system, and
    returns **only the folder the client stated its result is in** (the client states it as `result_folder` in the description of the job, see `JobSubmissionFormat`).

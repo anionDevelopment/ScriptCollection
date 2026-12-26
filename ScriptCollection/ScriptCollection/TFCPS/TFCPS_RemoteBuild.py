@@ -81,7 +81,9 @@ class TFCPS_RemoteBuild:
 
     The only part of the working-tree which is not sent are the folders the caller states as
     'folders_which_are_not_transferred' (see run_program_on_runner): a folder which describes the machine it was
-    generated on is state of this machine and not state of the repository, so on the runner it describes nothing."""
+    generated on is state of this machine and not state of the repository, so on the runner it describes nothing, and a
+    folder with build-artifacts the delegated build-step never reads only makes the transfer larger (see
+    TFCPS_CodeUnitSpecific_Base.run_program_on_remote_runner, which states those of a codeunit)."""
 
     __sc: ScriptCollectionCore = None
 
