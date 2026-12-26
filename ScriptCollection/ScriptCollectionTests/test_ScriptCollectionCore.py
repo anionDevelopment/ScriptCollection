@@ -2518,4 +2518,18 @@ class ScriptCollectionCoreTests(unittest.TestCase):
             self.assertEqual(b"a\r\nb\r\n", GeneralUtilities.read_binary_from_file(other_file))
             self.assertEqual(b"a\r\nb\r\n", GeneralUtilities.read_binary_from_file(ignored_file))
 
+    def test_generate_certificate_generates_an_ecdsa_key_and_a_matching_key_usage(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            sc = ScriptCollectionCore()
+            with patch.object(sc, "run_program_argsasarray") as run_program_argsasarray:
+                # act
+                sc.generate_certificate(folder, "example.test.local", "Example", "DE", "SubjST", "SubjL", "SubjO", "SubjOU")
+            # assert
+            key_generation_arguments = run_program_argsasarray.call_args_list[0].args[1]
+            self.assertEqual(["genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-out", "Example.key"], key_generation_arguments)
+            san_configuration = GeneralUtilities.read_text_from_file(os.path.join(folder, "Example.san.conf"))
+            self.assertRegex(san_configuration, r"(?m)^keyUsage\s+= critical, digitalSignature\r?$")
+            self.assertNotIn("keyEncipherment", san_configuration)
+
 # TODO all testcases should be independent of epew

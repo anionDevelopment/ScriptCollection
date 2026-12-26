@@ -8,7 +8,7 @@
 ## General
 
 ScriptCollection is the place for reusable scripts.
-The details can be found [here](https://github.com/anionDevelopment/ScriptCollection/tree/main/ScriptCollection).
+The details can be found in the [ReadMe of the codeunit ScriptCollection](./ScriptCollection/ReadMe.md).
 
 ## Build
 
