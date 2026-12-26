@@ -31,7 +31,7 @@ jobs:
       - name: Prepare build-pipeline
         run: scpreparebuildpipelineforgithub
       - name: Build codeunits
-        run: scbuildcodeunits --assertnonewchanges --verbosity 4 --targetenvironment "${{ inputs.TargetEnvironmentType }}"${{ inputs.FastLane == 'true' && ' --fastlane' || '' }}
+        run: scbuildcodeunits --assertnonewchanges --verbosity 4 --targetenvironment "${{ inputs.TargetEnvironmentType || 'QualityCheck' }}"${{ inputs.FastLane == 'true' && ' --fastlane' || '' }}
       - name: Upload artifacts
         if: success()
         uses: actions/upload-artifact@v4

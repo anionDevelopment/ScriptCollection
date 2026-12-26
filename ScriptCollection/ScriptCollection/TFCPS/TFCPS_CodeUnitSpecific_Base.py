@@ -375,10 +375,15 @@ class TFCPS_CodeUnitSpecific_Base(ABC):
         folders_which_are_not_transferred are the folders of this codeunit whose content only applies to this machine
         and which are therefore left out of the repository-archive the runner gets (see
         TFCPS_RemoteBuild.run_program_on_runner).
+        The build-artifacts this codeunit never reads (the artifacts of the whole product and the artifacts-folders of
+        the other codeunits, see TFCPS_Tools_General.get_artifact_folders_which_a_codeunit_does_not_use) are left out
+        of that archive as well: they are easily hundreds of megabytes (for example exported container-images), nothing
+        on the runner reads them, and transferring them makes the submit of the job run into the timeout of the request.
         environment_variables are set for the program on the runner only; they are the way to give a secret (for example
         a signing-key) to the build-step without transferring it as part of the repository (see
         TFCPS_RemoteBuild.run_program_on_runner)."""
-        TFCPS_RemoteBuild(self._protected_sc).run_program_on_runner(required_os, self.get_repository_folder(), self.get_codeunit_name(), program, arguments, working_directory, result_folder, folders_which_are_not_transferred, environment_variables)
+        all_folders_which_are_not_transferred: list[str] = folders_which_are_not_transferred+self.tfcps_Tools_General.get_artifact_folders_which_a_codeunit_does_not_use(self.get_repository_folder(), self.get_codeunit_name())
+        TFCPS_RemoteBuild(self._protected_sc).run_program_on_runner(required_os, self.get_repository_folder(), self.get_codeunit_name(), program, arguments, working_directory, result_folder, all_folders_which_are_not_transferred, environment_variables)
 
     @GeneralUtilities.check_arguments
     def get_codeunit_folder(self)->str:

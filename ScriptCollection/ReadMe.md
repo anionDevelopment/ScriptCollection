@@ -14,6 +14,7 @@ The ScriptCollection is the place for reusable scripts.
 ## Reference
 
 The reference can be found [here](https://aniondev.github.io/ScriptCollectionReference/index.html).
+Its sources are located in this repository: the [overview of the articles](./Other/Reference/ReferenceContent/index.md) and the [hints](./Other/Reference/ReferenceContent/Hints.md).
 
 ## Hints
 

@@ -10,6 +10,8 @@ from ..ScriptCollection.SCLog import LogLevel
 from ..ScriptCollection.TFCPS import TFCPS_RemoteBuild as remote_build_module
 from ..ScriptCollection.TFCPS.TFCPS_RemoteBuildJobSubmission import JobDescription, JobSubmissionFormat, content_type_of_a_job_submission
 from ..ScriptCollection.TFCPS.TFCPS_RemoteBuild import TFCPS_RemoteBuild, RunnerEndpoint, RunnerOperatingSystem, RunnerNotReachableError, RunnerRequestFailedError
+from ..ScriptCollection.TFCPS.TFCPS_Tools_General import TFCPS_Tools_General
+from .test_NodeModulesVolumes import write_codeunit
 
 
 class FakeClock:
@@ -302,6 +304,49 @@ class TFCPS_RemoteBuildTests(unittest.TestCase):
 
             # assert
             self.assertIn(file_of_a_similarly_named_folder, actual_files)
+
+    def test_artifact_folders_which_a_codeunit_does_not_use_are_the_ones_of_the_product_and_of_the_other_codeunits(self) -> None:
+        with tempfile.TemporaryDirectory() as repository:
+            # arrange
+            write_codeunit(repository, "App")
+            write_codeunit(repository, "Backend")
+            write_codeunit(repository, "DisabledImage", False)
+            GeneralUtilities.ensure_directory_exists(os.path.join(repository, "Other"))
+
+            # act
+            actual_folders = TFCPS_Tools_General(ScriptCollectionCore()).get_artifact_folders_which_a_codeunit_does_not_use(repository, "App")
+
+            # assert
+            expected_folders = [
+                os.path.join(repository, "Other", "Resources", "Artifacts"),
+                os.path.join(repository, "Backend", "Other", "Artifacts"),
+                os.path.join(repository, "DisabledImage", "Other", "Artifacts"),
+            ]
+            self.assertEqual(sorted(expected_folders), sorted(actual_folders))
+
+    def test_artifacts_which_a_codeunit_does_not_use_are_not_part_of_the_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            # arrange
+            repository = create_repository(folder)
+            write_codeunit(repository, "Codeunit")
+            write_codeunit(repository, "Image")
+            create_file(repository, "Other/Resources/Artifacts/Product_Artifacts_v1.0.0.zip", "artifacts of the product")
+            create_file(repository, "Image/Other/Artifacts/BuildResult_OCIImage/Image.tar", "artifact of another codeunit")
+            create_file(repository, "Image/Dockerfile", "FROM scratch")
+            create_file(repository, "Codeunit/Other/Artifacts/BuildResult/app.txt", "artifact of the codeunit itself")
+            create_file(repository, "Codeunit/Other/Resources/DependentCodeUnits/Image/Image.tar", "artifact the codeunit depends on")
+            folders_which_are_not_transferred = TFCPS_Tools_General(ScriptCollectionCore()).get_artifact_folders_which_a_codeunit_does_not_use(repository, "Codeunit")
+
+            # act
+            actual_files = create_archive(repository, [os.path.relpath(folder_which_is_not_transferred, repository) for folder_which_is_not_transferred in folders_which_are_not_transferred])
+
+            # assert
+            self.assertNotIn("Other/Resources/Artifacts/Product_Artifacts_v1.0.0.zip", actual_files)
+            self.assertNotIn("Image/Other/Artifacts/BuildResult_OCIImage/Image.tar", actual_files)
+            self.assertIn("Image/Dockerfile", actual_files)
+            self.assertIn("Codeunit/Other/Artifacts/BuildResult/app.txt", actual_files)
+            self.assertIn("Codeunit/Other/Resources/DependentCodeUnits/Image/Image.tar", actual_files)
+            self.assertIn("Codeunit/package/pubspec.yaml", actual_files)
 
     def test_the_description_of_a_job_is_part_of_the_body_of_its_submission_and_not_of_its_headers(self) -> None:
         # A header is limited in its size by every server which handles the request, so nothing which describes the job is

@@ -317,6 +317,26 @@ class TFCPS_Tools_General:
         return sorted_codeunits
 
     @GeneralUtilities.check_arguments
+    def get_artifact_folders_which_a_codeunit_does_not_use(self, repository_folder: str, codeunit_name: str) -> list[str]:
+        """Returns the folders of the repository which contain build-artifacts the given codeunit never reads while it
+        is built:
+
+        - "<repository>/Other/Resources/Artifacts", which contains the artifacts of the whole product. It is written
+          after all codeunits were built, so no build-step of a codeunit reads it.
+        - "<other codeunit>/Other/Artifacts" of every other codeunit of the repository (the disabled ones included). A
+          codeunit is only allowed to use another codeunit through its own "Other/Resources/DependentCodeUnits"-folder
+          and never through the artifacts-folder of that other codeunit.
+
+        The artifacts-folder of the given codeunit itself is not part of the result, because the build-steps of a
+        codeunit write into it and read from it.
+        A folder is part of the result independently of whether it exists (yet)."""
+        result: list[str] = [os.path.join(repository_folder, "Other", "Resources", "Artifacts")]
+        for other_codeunit_name in self.get_codeunits(repository_folder, False):
+            if other_codeunit_name != codeunit_name:
+                result.append(os.path.join(repository_folder, other_codeunit_name, "Other", "Artifacts"))
+        return result
+
+    @GeneralUtilities.check_arguments
     def update_visual_regression_baselines_of_all_codeunits(self, repository_folder: str) -> None:
         """Updates the visual-regression-baseline-images of every codeunit of the repository which has them.
 
