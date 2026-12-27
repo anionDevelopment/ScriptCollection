@@ -36,6 +36,7 @@ import send2trash
 from pypdf import PdfReader, PdfWriter
 from PIL import Image
 from packaging.version import Version
+from .CSVFormatter import CSVFormatter
 from .GeneralUtilities import GeneralUtilities,Platform
 from .ProgramRunnerBase import ProgramRunnerBase
 from .ProgramRunnerPopen import ProgramRunnerPopen
@@ -3738,6 +3739,19 @@ TXDX
         for warning in warnings:
             self.log.log(message_prefix + warning, LogLevel.Warning)
         return result
+
+    @GeneralUtilities.check_arguments
+    def format_csv_file(self, file: str, delimiter: str, ignore_comments: bool) -> None:
+        """Formats the given utf8-encoded csv-file as described in CSVFormatter.format."""
+        encoding = "utf-8"
+        # Decodes strictly, because otherwise characters of a file with another encoding would get lost silently.
+        content = GeneralUtilities.read_binary_from_file(file).decode(encoding)
+        GeneralUtilities.write_text_to_file(file, self.format_csv_content(content, delimiter, ignore_comments), encoding)
+
+    @GeneralUtilities.check_arguments
+    def format_csv_content(self, content: str, delimiter: str, ignore_comments: bool) -> str:
+        """Formats the given csv-content as described in CSVFormatter.format."""
+        return CSVFormatter(delimiter, ignore_comments).format(content)
 
     @GeneralUtilities.check_arguments
     def normalize_invisible_characters(self, file: str) -> None:
