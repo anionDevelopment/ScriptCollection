@@ -45,7 +45,7 @@ from .TranslationPlaceholders import TranslationPlaceholders
 from .XliffPlaceholders import XliffPlaceholders
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.13"
+version = "5.1.14"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -3244,19 +3244,19 @@ resolving a name requires fontconfig, which does not exist on every system ffmpe
         The following files are written into folder (existing files are overwritten): "<filename>.key" (unencrypted private key),
         "<filename>.unsigned.crt", "<filename>.selfsigned.pfx" (protected by the password), "<filename>.password" (the password in
         plain text) and "<filename>.san.conf" (configuration which can be used to create a sign-request for the same subject).
+        The private key is an ECDSA-key using the curve P-256 (the same algorithm as in generate_certificate_authority). Therefore keyUsage
+        does not contain keyEncipherment, which is only required for the key-exchange using RSA.
         If password is None a random password is generated. days_until_expire defaults to 397 days.
         Raises a ValueError if an openssl-call fails."""
         if days_until_expire is None:
             days_until_expire = 397
         if password is None:
             password = GeneralUtilities.generate_password()
-        rsa_key_length = 4096
-        self.run_program_argsasarray("openssl", ['genrsa', '-out', f'{filename}.key', f'{rsa_key_length}'], folder)
+        self.run_program_argsasarray("openssl", ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-out', f'{filename}.key'], folder)
         self.run_program_argsasarray("openssl", ['req', '-new', '-subj', f'/C={subj_c}/ST={subj_st}/L={subj_l}/O={subj_o}/CN={domain}/OU={subj_ou}', '-x509', '-key', f'{filename}.key', '-out', f'{filename}.unsigned.crt', '-days', f'{days_until_expire}'], folder)
         self.__run_openssl(['pkcs12', '-export', '-out', f'{filename}.selfsigned.pfx', '-password', f'pass:{password}', '-inkey', f'{filename}.key', '-in', f'{filename}.unsigned.crt'], folder)
         GeneralUtilities.write_text_to_file(os.path.join(folder, f"{filename}.password"), password)
         GeneralUtilities.write_text_to_file(os.path.join(folder, f"{filename}.san.conf"), f"""[ req ]
-default_bits        = {rsa_key_length}
 distinguished_name  = req_distinguished_name
 req_extensions      = v3_req
 default_md          = sha256
@@ -3273,7 +3273,7 @@ commonName          = {domain}
 
 [v3_req]
 basicConstraints    = CA:FALSE
-keyUsage            = critical, digitalSignature, keyEncipherment
+keyUsage            = critical, digitalSignature
 extendedKeyUsage    = serverAuth
 subjectAltName      = @subject_alt_name
 
