@@ -111,8 +111,7 @@ class TFCPSLinkChecksTests(unittest.TestCase):
             warnings = get_warnings_of_link_check(codeunit_folder, "check_codeunit_links")
 
             # assert
-            assert len(warnings) == 1
-            assert "does not exist" in warnings[0]
+            assert warnings == [f"\"<repository>/ReadMe.md\" does not exist, so it can not link the file \"<repository>/{codeunit_name}/ReadMe.md\"."]
 
     def test_check_codeunit_links_warns_when_existing_api_toc_is_not_linked(self) -> None:
         # arrange
@@ -124,8 +123,7 @@ class TFCPSLinkChecksTests(unittest.TestCase):
             warnings = get_warnings_of_link_check(codeunit_folder, "check_codeunit_links")
 
             # assert
-            assert len(warnings) == 1
-            assert "./Other/Reference/ReferenceContent/API/toc.md" in warnings[0]
+            assert warnings == [f"\"<repository>/{codeunit_name}/ReadMe.md\" does not link the file \"<repository>/{codeunit_name}/Other/Reference/ReferenceContent/API/toc.md\" (expected link-target: \"./Other/Reference/ReferenceContent/API/toc.md\")."]
 
     def test_check_codeunit_links_logs_no_warning_when_existing_api_toc_is_linked(self) -> None:
         # arrange
