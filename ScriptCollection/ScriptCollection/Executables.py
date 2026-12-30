@@ -219,6 +219,17 @@ def FormatMarkdownFile() -> int:
     return 0
 
 
+def FormatCSVFile() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
+    parser = argparse.ArgumentParser(description='Formats a utf8-encoded csv-file: gives all cells of a column the same width by filling them up with spaces (except the last cell of a line). Empty lines, the content of quoted cells and by default lines starting with # are not changed. The line-endings are normalized to LF.')
+    parser.add_argument('-f', '--file', required=True, help='CSV-file which should be formatted. Can be relative to the current working directory.')
+    parser.add_argument('-d', '--delimiter', required=False, default=";", help='Character which separates the cells. Defaults to ";".')
+    parser.add_argument('-c', '--format_comments', action='store_true', help='Treats lines starting with # as usual rows instead of ignoring them.')
+    args = parser.parse_args()
+    ScriptCollectionCore().format_csv_file(GeneralUtilities.resolve_relative_path(args.file, os.getcwd()), args.delimiter, not args.format_comments)
+    return 0
+
+
 def CreateHashOfFolder() -> int:
     GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description='Calculates the SHA-256-value of all files in the given folder and stores the hash-value in a file next to the hashed file.')
