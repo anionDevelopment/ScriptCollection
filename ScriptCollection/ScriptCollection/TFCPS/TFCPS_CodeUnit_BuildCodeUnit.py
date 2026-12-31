@@ -48,13 +48,21 @@ class TFCPS_CodeUnit_BuildCodeUnit:
     def __warn_if_link_does_not_exist(self, source_file: str, expected_relative_link: str) -> None:
         # Logs a warning if the markdown-file source_file does not contain a relative link to expected_relative_link (relative to the folder of source_file).
         # Notations which point to the same file (for example with or without "./" or with an anchor like "#section") are treated as equal.
+        # The warnings state both files starting at the repository-folder, because expected_relative_link alone does not tell to which folder it is relative.
+        target_file: str = os.path.abspath(os.path.join(os.path.dirname(source_file), expected_relative_link))
+        source_file_for_message: str = self.__get_path_for_message(source_file)
+        target_file_for_message: str = self.__get_path_for_message(target_file)
         if not os.path.isfile(source_file):
-            self.sc.log.log(f"\"{source_file}\" does not exist, so it can not link \"{expected_relative_link}\".", LogLevel.Warning)
+            self.sc.log.log(f"\"{source_file_for_message}\" does not exist, so it can not link the file \"{target_file_for_message}\".", LogLevel.Warning)
             return
-        expected_target_file: str = os.path.normcase(os.path.abspath(os.path.join(os.path.dirname(source_file), expected_relative_link)))
+        expected_target_file: str = os.path.normcase(target_file)
         linked_files: list[str] = [os.path.normcase(linked_file) for linked_file in self.__get_relatively_linked_files(source_file)]
         if expected_target_file not in linked_files:
-            self.sc.log.log(f"\"{expected_relative_link}\" is not linked in \"{source_file}\".", LogLevel.Warning)
+            self.sc.log.log(f"\"{source_file_for_message}\" does not link the file \"{target_file_for_message}\" (expected link-target: \"{expected_relative_link}\").", LogLevel.Warning)
+
+    def __get_path_for_message(self, file: str) -> str:
+        # Returns the path of the given file in the notation "<repository>/Folder/File.md", which is independent of the location of the repository (for example inside a build-container).
+        return "<repository>/" + os.path.relpath(file, self.repository_folder).replace(os.sep, "/")
 
     @staticmethod
     def __get_relatively_linked_files(markdown_file: str) -> list[str]:

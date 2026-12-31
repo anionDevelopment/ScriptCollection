@@ -1122,6 +1122,17 @@ class GeneralUtilitiesTests(unittest.TestCase):
         # assert
         assert actual == "schön"
 
+    def test_decode_program_output_removes_every_utf8_bom(self) -> None:
+        # arrange
+        # "gh run view --log" for example writes a bom in the middle of a line.
+        payload = b"\xef\xbb\xbffirst\nstep\t\xef\xbb\xbfsecond"
+
+        # act
+        actual = GeneralUtilities.decode_program_output(payload)
+
+        # assert
+        assert actual == "first\nstep\tsecond"
+
     def test_decode_program_output_falls_back_to_the_encoding_of_the_system_locale_if_the_payload_is_not_valid_utf8(self) -> None:
         # arrange
         # "ö" in latin-1 is the single byte 0xf6, which is not valid utf-8.

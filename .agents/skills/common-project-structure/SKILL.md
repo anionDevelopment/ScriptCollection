@@ -43,7 +43,7 @@ The common project structure defines that the whole build-pipeline is implemente
 
 **These scripts have to be python-scripts**, at exactly these paths and with exactly these names.
 That is what makes it possible to run the pipeline of any such repository without knowing anything about the technology of the codeunit: a dotnet-codeunit, a node-codeunit and an image-definition are all built by calling the same file-names.
-Do not replace one of them by a shell-script, a batch-file or a task of another tool, and do not move the logic into such a file which the python-script only calls: whatever the script needs to do belongs into the script or into the automation-package behind it.
+Do not replace one of them by a shell-script, a batch-file or a task of another tool, and do not move the logic into such a file which the python-script only calls: whatever the script needs to do belongs in the script or into the automation-package behind it.
 
 All of these scripts are runnable unattended on every developer-machine, they exit with 0 on success and with a non-zero exit-code on failure.
 Running the whole pipeline is idempotent: it must not change any not-git-ignored file.
