@@ -1198,7 +1198,7 @@ class GeneralUtilities:
         A text with non-ascii-characters in such an encoding is practically never valid UTF-8, so if decoding as UTF-8 fails,
         the encoding of the system-locale is used as fallback. Characters which are not valid in that encoding either are replaced."""
         try:
-            return payload.decode("utf-8")
+            return payload.decode("utf-8").replace("\ufeff", "")  # remove the utf-8-bom if available
         except UnicodeDecodeError:
             return payload.decode(locale.getpreferredencoding(False), errors="replace")
 

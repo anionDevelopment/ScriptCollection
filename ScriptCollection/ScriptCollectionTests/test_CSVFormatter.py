@@ -31,8 +31,8 @@ class CSVFormatterTests(unittest.TestCase):
     def test_format_supports_other_delimiters(self) -> None:
         for delimiter in [",", "\t", "|", "^", "]", "\\"]:
             with self.subTest(delimiter=delimiter):
-                content = "a{0}{0}b;c\nddd{0}\"e\"{0}f".format(delimiter)
-                self.assertEqual("a  {0}   {0}b;c\nddd{0}\"e\"{0}f".format(delimiter), CSVFormatter(delimiter, True).format(content))
+                content = f"a{delimiter}{delimiter}b;c\nddd{delimiter}\"e\"{delimiter}f"
+                self.assertEqual(f"a  {delimiter}   {delimiter}b;c\nddd{delimiter}\"e\"{delimiter}f", CSVFormatter(delimiter, True).format(content))
 
     def test_format_fails_if_quoted_cell_is_not_closed_in_the_same_line(self) -> None:
         for cell in ['"b', '"b""']:
