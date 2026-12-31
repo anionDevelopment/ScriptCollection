@@ -16,6 +16,7 @@ from .TFCPS_OCIImageSecretScan import TFCPS_OCIImageSecretScan
 from .TFCPS_Tools_General import TFCPS_Tools_General, CommonProjectStructureVersion
 from .ContainerBuildEnvironment import ContainerBuildEnvironment
 from .NodeModulesVolumes import NodeModulesVolumes
+from .ReadyToMergeFlag import ReadyToMergeFlag
 
 
 class TFCPS_UpdateDependenciesHook(TFCPS_BuildCodeUnitsHook):
@@ -103,7 +104,7 @@ class TFCPS_CodeUnit_BuildCodeUnits:
             hook = TFCPS_BuildCodeUnitsHook()
         self.sc.log.log(GeneralUtilities.get_line())
         start_time:datetime=GeneralUtilities.get_now()
-        ready_to_merge_file=os.path.join(self.repository,".ScriptCollection",".IsReadyToMerge")
+        ready_to_merge_flag:ReadyToMergeFlag=ReadyToMergeFlag(self.sc,self.repository)
         error_occurred=False
         try:
             if self.__fast_lane:
@@ -141,7 +142,7 @@ class TFCPS_CodeUnit_BuildCodeUnits:
             #ensure <repo>/.ScriptCollection/.gitignore is set up (ignores the cache-folder so cache-files never show up as uncommitted changes)
             self.__ensure_scriptcollection_gitignore_is_setup(self.repository)
 
-            #ensure <repo>/.gitignore is set up (ignores the cache-folder so cache-files never show up as uncommitted changes)
+            #ensure <repo>/.gitignore is set up (ignores the notes-folder and the information-file of the ready-to-merge-flag so they never show up as uncommitted changes)
             self.__ensure_global_gitignore_is_setup(self.repository)
 
             self.sc.log.log(f"Start building codeunits at {GeneralUtilities.datetime_to_string_for_readable_entry(start_time,False)}. (Target environment-type: {self.target_environment_type})")
@@ -224,14 +225,14 @@ class TFCPS_CodeUnit_BuildCodeUnits:
             raise
         finally:
             if error_occurred:
-                GeneralUtilities.ensure_file_does_not_exist(ready_to_merge_file)
+                ready_to_merge_flag.remove()
             else:
                 if self.is_pre_merge():
-                    GeneralUtilities.ensure_file_does_not_exist(ready_to_merge_file)#ensure it does not exist because the flag is not supposed to be on the main branch
+                    ready_to_merge_flag.remove()#ensure it does not exist because the flag is not supposed to be on the main branch
                 else:
                     if self.is_working_branch():
                         if self.add_ready_to_merge_flag():
-                            GeneralUtilities.ensure_file_exists(ready_to_merge_file)
+                            ready_to_merge_flag.set(self.target_environment_type)
 
 
         if self.__assert_no_new_changes:
@@ -309,9 +310,9 @@ class TFCPS_CodeUnit_BuildCodeUnits:
         gitignore_file = os.path.join(repository_folder, ".gitignore")
         GeneralUtilities.ensure_file_exists(gitignore_file)
         existing_lines = GeneralUtilities.read_lines_from_file(gitignore_file)
-        if "/.notes/" not in existing_lines:
-            existing_lines.append("/.notes/")
-            GeneralUtilities.write_lines_to_file(gitignore_file, existing_lines)
+        missing_lines = [line for line in ["/.notes/", ReadyToMergeFlag.information_file_gitignore_entry] if line not in existing_lines]
+        if len(missing_lines) > 0:
+            GeneralUtilities.write_lines_to_file(gitignore_file, existing_lines + missing_lines)
         self.sc.normalize_invisible_characters(gitignore_file)
 
 
