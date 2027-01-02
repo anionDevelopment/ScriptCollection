@@ -46,7 +46,7 @@ from .TranslationPlaceholders import TranslationPlaceholders
 from .XliffPlaceholders import XliffPlaceholders
 from .Markdown.MarkdownFormatter import MarkdownFormatter
 
-version = "5.1.15"
+version = "5.1.16"
 __version__ = version
 
 class VSCodeWorkspaceShellTask:
@@ -3848,6 +3848,33 @@ TXDX
             if image.format != "WEBP":
                 raise ValueError(f"File '{input_file}' is not a webp-file.")
             image.save(output_file, "PNG")
+
+    @GeneralUtilities.check_arguments
+    def compress_image(self, file: str) -> bool:
+        """Scales the given jpeg-file down in place to at most 2000 pixels per side if it is larger than that and has a size of at least 1 MB.
+        Otherwise the file is not touched, which makes this function idempotent. The exif-data are preserved unchanged.
+        Returns true if and only if the file was changed."""
+        maximal_side_length_in_pixels = 2000
+        minimal_file_size_in_bytes = 1000000
+        jpeg_quality = 90
+        if not os.path.isfile(file):
+            raise ValueError(f"File '{file}' does not exist.")
+        temporary_file = f"{file}.{uuid.uuid4()}.tmp"
+        try:
+            with Image.open(file) as image:
+                if image.format not in ("JPEG", "MPO"):  # many smartphones save photos as mpo, which is a jpeg-file with additional embedded images
+                    raise ValueError(f"File '{file}' is not a jpeg-file.")
+                if max(image.size) <= maximal_side_length_in_pixels or os.path.getsize(file) < minimal_file_size_in_bytes:
+                    return False
+                # The pixels are not rotated, so the orientation in the exif-data remains correct. The color-profile is required to display the colors correctly.
+                metadata = {key: image.info[key] for key in ("exif", "icc_profile") if key in image.info}
+                image.thumbnail((maximal_side_length_in_pixels, maximal_side_length_in_pixels), Image.Resampling.LANCZOS)
+                image.save(temporary_file, "JPEG", quality=jpeg_quality, optimize=True, **metadata)
+            shutil.copystat(file, temporary_file)
+            os.replace(temporary_file, file)  # the original file is only replaced after the new one was written completely
+        finally:
+            GeneralUtilities.ensure_file_does_not_exist(temporary_file)
+        return True
 
     @GeneralUtilities.check_arguments
     def format_html_content(self, content: str, add_html_declaration: bool = False) -> str:

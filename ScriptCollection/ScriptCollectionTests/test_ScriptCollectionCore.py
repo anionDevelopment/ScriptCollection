@@ -2382,6 +2382,78 @@ class ScriptCollectionCoreTests(unittest.TestCase):
                 ScriptCollectionCore().convert_webp_to_png(input_file, output_file, False)
             self.assertFalse(os.path.exists(output_file))
 
+    @staticmethod
+    def __create_jpeg_file(file: str, size: tuple[int, int], minimal_file_size: int) -> bytes:
+        """Creates a jpeg-file with exif-data and returns these exif-data. The file is filled up to the minimal file-size with bytes after the end of the image."""
+        exif = Image.Exif()
+        exif[0x0110] = "TestCamera"  # model
+        exif[0x0112] = 6  # orientation
+        exif.get_ifd(0x8769)[0x9003] = "2026:12:31 12:00:00"  # date of the recording
+        exif.get_ifd(0x8825)[1] = "N"  # gps-latitude-reference
+        Image.new("RGB", size, (10, 20, 30)).save(file, "JPEG", exif=exif, icc_profile=b"test-profile")
+        content = GeneralUtilities.read_binary_from_file(file)
+        GeneralUtilities.write_binary_to_file(file, content + bytes(max(0, minimal_file_size - len(content))))
+        with Image.open(file) as image:
+            return image.info["exif"]
+
+    def test_compress_image_scales_down_and_preserves_metadata(self) -> None:
+        for size, expected_size in [((4000, 3000), (2000, 1500)), ((3000, 4000), (1500, 2000)), ((2001, 1000), (2000, 1000))]:
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as folder:
+                file = os.path.join(folder, "photo.jpg")
+                exif = ScriptCollectionCoreTests.__create_jpeg_file(file, size, 1000000)
+                self.assertTrue(ScriptCollectionCore().compress_image(file))
+                with Image.open(file) as result:
+                    self.assertEqual("JPEG", result.format)
+                    self.assertEqual(expected_size, result.size)
+                    self.assertEqual(exif, result.info["exif"])
+                    self.assertEqual(b"test-profile", result.info["icc_profile"])
+                self.assertEqual(["photo.jpg"], os.listdir(folder))
+
+    def test_compress_image_is_idempotent(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "photo.jpg")
+            # noise can hardly be compressed, so the file is still larger than 1 MB after the first run
+            Image.effect_noise((3000, 3000), 100).save(file, "JPEG", quality=95)
+            self.assertTrue(ScriptCollectionCore().compress_image(file))
+            content_after_first_run = GeneralUtilities.read_binary_from_file(file)
+            self.assertGreater(len(content_after_first_run), 1000000)
+            self.assertFalse(ScriptCollectionCore().compress_image(file))
+            self.assertEqual(content_after_first_run, GeneralUtilities.read_binary_from_file(file))
+
+    def test_compress_image_does_not_change_file_if_not_both_limits_are_reached(self) -> None:
+        for size, file_size in [((2000, 2000), 1500000), ((4000, 3000), 999999)]:
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as folder:
+                file = os.path.join(folder, "photo.jpg")
+                ScriptCollectionCoreTests.__create_jpeg_file(file, size, file_size)
+                content = GeneralUtilities.read_binary_from_file(file)
+                self.assertEqual(file_size, len(content))
+                self.assertFalse(ScriptCollectionCore().compress_image(file))
+                self.assertEqual(content, GeneralUtilities.read_binary_from_file(file))
+
+    def test_compress_image_supports_mpo_files(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "photo.jpg")
+            noise = Image.effect_noise((3000, 2000), 100)
+            noise.save(file, "MPO", save_all=True, append_images=[noise.resize((300, 200))])
+            self.assertTrue(ScriptCollectionCore().compress_image(file))
+            with Image.open(file) as result:
+                self.assertEqual("JPEG", result.format)
+                self.assertEqual((2000, 1333), result.size)
+
+    def test_compress_image_fails_if_file_is_not_a_jpeg_file(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "photo.jpg")
+            Image.new("RGB", (4, 3), (10, 20, 30)).save(file, "PNG")
+            content = GeneralUtilities.read_binary_from_file(file)
+            with self.assertRaises(ValueError):
+                ScriptCollectionCore().compress_image(file)
+            self.assertEqual(content, GeneralUtilities.read_binary_from_file(file))
+
+    def test_compress_image_fails_if_file_does_not_exist(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):
+                ScriptCollectionCore().compress_image(os.path.join(folder, "missing.jpg"))
+
     def test_push_nuget_build_artifact_runs_outside_of_the_folder_of_the_package(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             # arrange
