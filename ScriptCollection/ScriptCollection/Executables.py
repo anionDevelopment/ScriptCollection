@@ -1641,6 +1641,19 @@ def WebpToPng() -> int:
     return 0
 
 
+def CompressImage() -> int:
+    GeneralUtilities.reconfigure_standard_input_and_outputs()
+    parser = argparse.ArgumentParser(description="Compresses a jpeg-file (for example a photo of a smartphone) in place. If the image is wider or higher than 2000 pixels and the file has a size of at least 1 MB (1000000 bytes) then the image is scaled down to at most 2000 pixels per side (the aspect-ratio is kept) and saved with jpeg-quality 90. Otherwise the file is not changed, so running this command repeatedly does not reduce the quality any further. The exif-data are always preserved.")
+    parser.add_argument('-f', '--file', required=True, help="Path to the jpeg-file which should be compressed. The file will be overwritten.")
+    args = parser.parse_args()
+    file = GeneralUtilities.resolve_relative_path(args.file, os.getcwd())
+    if ScriptCollectionCore().compress_image(file):
+        GeneralUtilities.write_message_to_stdout(f"Compressed '{file}'.")
+    else:
+        GeneralUtilities.write_message_to_stdout(f"'{file}' does not need to be compressed.")
+    return 0
+
+
 def LinuxServerSecurityCheck() -> int:
     GeneralUtilities.reconfigure_standard_input_and_outputs()
     parser = argparse.ArgumentParser(description=f"Runs read-only checks on a linux-server to detect signs of a compromise or of suspicious activities (for example backdoor-accounts, processes running from temporary folders, reverse-shells, crypto-miners, persistence in cron or systemd, unexpected setuid-files, modified package-files, rootkit-indicators). Nothing is changed on the system. Must be executed as root. Every finding is printed to stdout as one line with the prefix \"[High]\", \"[Mid]\" or \"[Low]\". Exit-code: the amount of high-findings (capped at {LinuxServerSecurityChecker.maximal_exit_code_for_findings}), or {LinuxServerSecurityChecker.exit_code_for_application_error} if an error occurred in the check itself.")

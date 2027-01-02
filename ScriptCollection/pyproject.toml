@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scriptcollection"
-version = "5.1.15"
+version = "5.1.16"
 description = "The ScriptCollection is the place for reusable scripts."
 readme = { file = "ReadMe.md", content-type = "text/markdown" }
 license = "GPL-3.0-only"
@@ -153,6 +153,7 @@ scruncommandinfolder = "ScriptCollection.Executables:RunCommandInFolder"
 sctrustedrootcatobase64 = "ScriptCollection.Executables:TrustedRootCAToBase64"
 sctrustedrootcas = "ScriptCollection.Executables:ShowTrustedRootCAs"
 scwebp2png = "ScriptCollection.Executables:WebpToPng"
+sccompressimage = "ScriptCollection.Executables:CompressImage"
 sclinuxserversecuritycheck = "ScriptCollection.Executables:LinuxServerSecurityCheck"
 scinitencryptedcontainerinrepo = "ScriptCollection.Executables:InitEncryptedContainerInRepository"
 scdecryptinrepo = "ScriptCollection.Executables:DecryptInRepository"
